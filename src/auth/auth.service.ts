@@ -1,0 +1,184 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { randomBytes } from 'crypto';
+import { AdminHttpException } from '../common/exceptions/admin-http.exception.js';
+import { SessionUser, UserRole } from '../common/types/auth.types.js';
+import { FirebaseService } from '../firebase/firebase.service.js';
+import {
+  IdentityResolutionService,
+  UserDocument,
+} from './identity-resolution.service.js';
+import { verifyPassword } from './password.util.js';
+import { SessionService } from './session.service.js';
+
+export interface AuthSessionResponse {
+  token: string;
+  user: SessionUser;
+}
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private readonly firebaseService: FirebaseService,
+    private readonly identityResolutionService: IdentityResolutionService,
+    private readonly sessionService: SessionService,
+    private readonly configService: ConfigService,
+  ) {}
+
+  async loginWithPassword(
+    email: string,
+    password: string,
+  ): Promise<AuthSessionResponse> {
+    const webApiKey = this.configService.get<string>('FIREBASE_WEB_API_KEY');
+
+    const snapshot = await this.firebaseService.firestore
+      .collection('users')
+      .where('email', '==', email)
+      .limit(1)
+      .get();
+
+    if (!snapshot.empty) {
+      const doc = snapshot.docs[0];
+      const data = doc.data() as UserDocument;
+
+      if (data.passwordHash) {
+        if (!verifyPassword(password, data.passwordHash)) {
+          throw new AdminHttpException({
+            status: HttpStatus.UNAUTHORIZED,
+            message: 'Invalid credentials',
+            code: 'AUTH_INVALID',
+          });
+        }
+        const user = await this.identityResolutionService.resolveByUid(doc.id);
+        const token = await this.sessionService.createSession(user);
+        return { token, user };
+      }
+    }
+
+    if (webApiKey) {
+      const uid = await this.verifyWithFirebaseRest(email, password, webApiKey);
+      const user = await this.identityResolutionService.resolveByUid(uid, email);
+      const token = await this.sessionService.createSession(user);
+      return { token, user };
+    }
+
+    throw new AdminHttpException({
+      status: HttpStatus.UNAUTHORIZED,
+      message: 'Invalid credentials',
+      code: 'AUTH_INVALID',
+    });
+  }
+
+  async exchangeFirebaseToken(idToken: string): Promise<AuthSessionResponse> {
+    let decoded: { uid: string; email?: string };
+    try {
+      decoded = await this.firebaseService.auth.verifyIdToken(idToken);
+    } catch {
+      throw new AdminHttpException({
+        status: HttpStatus.UNAUTHORIZED,
+        message: 'Invalid or expired Firebase ID token',
+        code: 'AUTH_INVALID',
+      });
+    }
+
+    const user = await this.identityResolutionService.resolveByUid(
+      decoded.uid,
+      decoded.email,
+    );
+    const token = await this.sessionService.createSession(user);
+    return { token, user };
+  }
+
+  async logout(token?: string): Promise<void> {
+    if (token) {
+      await this.sessionService.revokeSession(token);
+    }
+  }
+
+  /**
+   * Registra un usuario (rol `usuario`) creado por el admin.
+   * Solo nombre y teléfono: no hay email ni contraseña.
+   * El documento se escribe directamente en Firestore `users/{uid}`.
+   */
+  async register(name: string, phone: string): Promise<SessionUser> {
+    const uid = randomBytes(16).toString('hex');
+
+    const userDoc: UserDocument = {
+      email: '',
+      name,
+      phone,
+      role: 'usuario',
+      active: true,
+    };
+
+    await this.firebaseService.firestore.collection('users').doc(uid).set(userDoc);
+
+    return {
+      id: uid,
+      email: '',
+      name,
+      role: 'usuario',
+    };
+  }
+
+  /**
+   * Login del cliente por teléfono.
+   * Busca el usuario por `phone` en Firestore y, si existe y está activo,
+   * crea una sesión y devuelve su token.
+   */
+  async loginByPhone(phone: string): Promise<AuthSessionResponse> {
+    const snapshot = await this.firebaseService.firestore
+      .collection('users')
+      .where('phone', '==', phone)
+      .limit(1)
+      .get();
+
+    if (snapshot.empty) {
+      throw new AdminHttpException({
+        status: HttpStatus.NOT_FOUND,
+        message: 'Usuario no registrado con ese teléfono',
+        code: 'AUTH_INVALID',
+      });
+    }
+
+    const doc = snapshot.docs[0];
+    const uid = doc.id;
+    const user = await this.identityResolutionService.resolveByUid(uid);
+    const token = await this.sessionService.createSession(user);
+
+    return { token, user };
+  }
+
+  private async verifyWithFirebaseRest(
+    email: string,
+    password: string,
+    apiKey: string,
+  ): Promise<string> {
+    const response = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, returnSecureToken: true }),
+      },
+    );
+
+    if (!response.ok) {
+      throw new AdminHttpException({
+        status: HttpStatus.UNAUTHORIZED,
+        message: 'Invalid credentials',
+        code: 'AUTH_INVALID',
+      });
+    }
+
+    const body = (await response.json()) as { localId?: string };
+    if (!body.localId) {
+      throw new AdminHttpException({
+        status: HttpStatus.UNAUTHORIZED,
+        message: 'Invalid credentials',
+        code: 'AUTH_INVALID',
+      });
+    }
+    return body.localId;
+  }
+}
