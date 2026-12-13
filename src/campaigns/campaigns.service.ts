@@ -1,0 +1,212 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  CampaignDocument,
+  CouponDocument,
+  DayContent,
+  PublicCampaignResponse,
+  PublicCoupon,
+  sanitizeCampaignConfig,
+} from '../common/types/campaign.types.js';
+import {
+  addDaysToIsoDate,
+  campaignEndISO,
+  nowIsoUtc,
+} from '../common/utils/date.util.js';
+import {
+  benefitLabel,
+  generateCouponCode,
+  toPublicCoupon,
+} from '../coupons/coupon-code.util.js';
+import { FirebaseService } from '../firebase/firebase.service.js';
+
+export interface OpenDayResponse {
+  openedDays: number[];
+  coupon?: PublicCoupon;
+}
+
+@Injectable()
+export class CampaignsService {
+  constructor(private readonly firebaseService: FirebaseService) {}
+
+  async getPublicCampaignBySlug(
+    slug: string,
+    clientId: string,
+  ): Promise<PublicCampaignResponse> {
+    const campaignDoc = await this.findCampaignBySlug(slug);
+    if (!campaignDoc) {
+      throw new NotFoundException('Campaign not found');
+    }
+
+    const opensSnap = await this.firebaseService.firestore
+      .collection('campaigns')
+      .doc(campaignDoc.slug)
+      .collection('opens')
+      .doc(clientId)
+      .get();
+
+    const openedDays = opensSnap.exists
+      ? (((opensSnap.data() as { days?: number[] }).days ?? []) as number[])
+      : [];
+
+    return {
+      id: campaignDoc.id,
+      slug: campaignDoc.slug,
+      status: campaignDoc.status,
+      config: sanitizeCampaignConfig(campaignDoc.config),
+      openedDays,
+    };
+  }
+
+  async openDay(
+    campaignId: string,
+    rawDay: string,
+    clientId: string,
+  ): Promise<OpenDayResponse> {
+    const day = Number(rawDay);
+    if (!Number.isInteger(day) || day < 1) {
+      throw new BadRequestException('Invalid day');
+    }
+
+    const campaignDoc = await this.findCampaignById(campaignId);
+    if (!campaignDoc) {
+      throw new NotFoundException('Campaign not found');
+    }
+
+    const totalDias = campaignDoc.config?.calendario?.totalDias ?? 0;
+    if (day > totalDias) {
+      throw new BadRequestException('Invalid day');
+    }
+
+    const db = this.firebaseService.firestore;
+    const campaignRef = db.collection('campaigns').doc(campaignDoc.slug);
+    const opensRef = campaignRef.collection('opens').doc(clientId);
+    const daySubDocRef = campaignRef.collection('days').doc(String(day));
+    const couponsRef = db.collection('coupons');
+
+    return db.runTransaction(async (tx) => {
+      const [opensSnap, daySubSnap] = await Promise.all([
+        tx.get(opensRef),
+        tx.get(daySubDocRef),
+      ]);
+
+      const existingDays = opensSnap.exists
+        ? (((opensSnap.data() as { days?: number[] }).days ?? []) as number[])
+        : [];
+
+      const dayContent: DayContent | undefined = daySubSnap.exists
+        ? (daySubSnap.data() as DayContent)
+        : campaignDoc.config?.dias?.[String(day)];
+
+      let coupon: PublicCoupon | undefined;
+
+      if (dayContent?.tipo === 'cupon') {
+        const existingCouponQuery = couponsRef
+          .where('campaignId', '==', campaignDoc.id)
+          .where('day', '==', day)
+          .where('clientId', '==', clientId)
+          .limit(1);
+
+        const existingCouponSnap = await tx.get(existingCouponQuery);
+
+        if (!existingCouponSnap.empty) {
+          coupon = toPublicCoupon(
+            existingCouponSnap.docs[0].data() as CouponDocument,
+          );
+        } else {
+          const code = generateCouponCode(
+            campaignDoc.config?.negocio?.prefijo,
+            day,
+          );
+          const fechaInicio = campaignDoc.config.calendario.fechaInicio;
+          const validFrom = addDaysToIsoDate(fechaInicio, day - 1);
+          const calendario = campaignDoc.config.calendario;
+          const defaultValidUntil =
+            typeof calendario.fechaInicio === 'string' &&
+            calendario.fechaInicio.trim() !== ''
+              ? campaignEndISO(calendario)
+              : undefined;
+          const rawValidUntil = dayContent.vence || defaultValidUntil;
+          const validUntil =
+            typeof rawValidUntil === 'string' && rawValidUntil.trim() !== ''
+              ? rawValidUntil
+              : undefined;
+
+          const newCoupon: CouponDocument = {
+            code,
+            campaignId: campaignDoc.id,
+            ...(campaignDoc.tenantId ? { tenantId: campaignDoc.tenantId } : {}),
+            day,
+            status: 'issued',
+            clientId,
+            validFrom,
+            ...(validUntil ? { validUntil } : {}),
+            titulo: dayContent.titulo ?? '',
+            beneficio: benefitLabel(dayContent.discount, dayContent.beneficio),
+            ...(dayContent.condiciones
+              ? { condiciones: dayContent.condiciones }
+              : {}),
+            issuedAt: nowIsoUtc(),
+          };
+
+          tx.set(couponsRef.doc(code), newCoupon);
+          coupon = toPublicCoupon(newCoupon);
+        }
+      }
+
+      const nextOpenedDays = existingDays.includes(day)
+        ? existingDays
+        : [...existingDays, day].sort((a, b) => a - b);
+
+      tx.set(opensRef, { days: nextOpenedDays }, { merge: true });
+
+      return {
+        openedDays: nextOpenedDays,
+        ...(coupon ? { coupon } : {}),
+      };
+    });
+  }
+
+  private async findCampaignBySlug(
+    slug: string,
+  ): Promise<CampaignDocument | null> {
+    const db = this.firebaseService.firestore;
+    const direct = await db.collection('campaigns').doc(slug).get();
+    if (direct.exists) {
+      return direct.data() as CampaignDocument;
+    }
+
+    const querySnap = await db
+      .collection('campaigns')
+      .where('slug', '==', slug)
+      .limit(1)
+      .get();
+
+    return querySnap.empty
+      ? null
+      : (querySnap.docs[0].data() as CampaignDocument);
+  }
+
+  private async findCampaignById(
+    id: string,
+  ): Promise<CampaignDocument | null> {
+    const db = this.firebaseService.firestore;
+    const direct = await db.collection('campaigns').doc(id).get();
+    if (direct.exists) {
+      return direct.data() as CampaignDocument;
+    }
+
+    const querySnap = await db
+      .collection('campaigns')
+      .where('id', '==', id)
+      .limit(1)
+      .get();
+
+    return querySnap.empty
+      ? null
+      : (querySnap.docs[0].data() as CampaignDocument);
+  }
+}

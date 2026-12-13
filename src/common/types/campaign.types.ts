@@ -1,0 +1,140 @@
+export type CampaignStatus = 'draft' | 'live' | 'paused';
+
+export type DayType = 'cupon' | 'mensaje' | 'enlace' | (string & {});
+
+export interface DiscountSpec {
+  type?: 'percent' | 'fixed' | 'nxm' | 'free' | (string & {});
+  value?: number;
+  currency?: string;
+}
+
+export interface DayContent {
+  day: number;
+  tipo: DayType;
+  titulo?: string;
+  icono?: string;
+  texto?: string;
+  beneficio?: string;
+  discount?: DiscountSpec;
+  condiciones?: string;
+  vence?: string;
+  url?: string;
+  boton?: string;
+}
+
+export interface CampaignConfig {
+  negocio?: {
+    prefijo?: string;
+    [key: string]: unknown;
+  };
+  /** Single palette/theme choice (was the removed `colores` group). Optional: legacy documents do not have it. */
+  tema?: string;
+  calendario: {
+    totalDias: number;
+    fechaInicio: string;
+    /** 'fecha' unlocks by real date, 'todo' unlocks everything (admin L6). */
+    unlockMode?: 'fecha' | 'todo';
+    [key: string]: unknown;
+  };
+  /**
+   * `canje` is a legacy read-path guard only: the template no longer writes it
+   * and it is no longer editable. It is kept so `sanitizeCampaignConfig` keeps
+   * stripping `canje.pin`/`canje.secreto` from pre-existing documents and
+   * `mergeCampaignUpdate` keeps re-applying them on save.
+   */
+  canje?: {
+    vence?: string;
+    metodo?: 'pin' | 'caja' | 'ambos';
+    pin?: unknown;
+    secreto?: unknown;
+    [key: string]: unknown;
+  };
+  /** Board layout defaults come from doc/calendario-adviento-v2.html. */
+  diseno?: {
+    tipo?: string;
+    [key: string]: unknown;
+  };
+  /** Page texts shown around the calendar. */
+  pagina?: {
+    titulo?: string;
+    subtitulo?: string;
+    pie?: string;
+    [key: string]: unknown;
+  };
+  fechaSimulada?: unknown;
+  modo?: unknown;
+  dias: Record<string, DayContent>;
+  [key: string]: unknown;
+}
+
+export interface CampaignDocument {
+  id: string;
+  slug: string;
+  status: CampaignStatus;
+  tenantId: string;
+  config: CampaignConfig;
+  createdAt?: string;
+}
+
+export interface PublicCampaignResponse {
+  id: string;
+  slug: string;
+  status: CampaignStatus;
+  config: CampaignConfig;
+  openedDays: number[];
+}
+
+export type CouponStatus = 'issued' | 'redeemed' | 'expired';
+
+export interface CouponDocument {
+  code: string;
+  campaignId: string;
+  tenantId?: string;
+  day: number;
+  status: 'issued' | 'redeemed';
+  clientId: string;
+  validFrom: string;
+  validUntil?: string;
+  titulo: string;
+  beneficio: string;
+  condiciones?: string;
+  issuedAt: string;
+  redeemedAt?: string;
+  redeemedBy?: string;
+}
+
+export interface PublicCoupon {
+  code: string;
+  campaignId: string;
+  day: number;
+  status: CouponStatus;
+  validFrom: string;
+  validUntil?: string;
+  titulo: string;
+  beneficio: string;
+  condiciones?: string;
+  redeemedAt?: string;
+}
+
+export function sanitizeCampaignConfig(config: CampaignConfig): CampaignConfig {
+  const {
+    fechaSimulada: _fs,
+    modo: _m,
+    redes: _redes,
+    contacto: _contacto,
+    colores: _colores,
+    canje,
+    ...rest
+  } = config;
+  const sanitizedCanje = canje
+    ? (() => {
+        const { pin: _pin, secreto: _sec, ...canjeRest } = canje;
+        return canjeRest;
+      })()
+    : undefined;
+
+  return {
+    ...rest,
+    ...(sanitizedCanje ? { canje: sanitizedCanje } : {}),
+  } as CampaignConfig;
+}
