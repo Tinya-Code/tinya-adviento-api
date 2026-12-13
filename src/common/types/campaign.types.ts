@@ -1,6 +1,9 @@
 export type CampaignStatus = 'draft' | 'live' | 'paused';
 
-export type DayType = 'cupon' | 'mensaje' | 'enlace' | (string & {});
+export type DayType = 'cupon' | 'mensaje' | 'enlace' | 'video' | (string & {});
+
+/** Embed provider for a `tipo: 'video'` day (S4). */
+export type VideoProvider = 'youtube' | 'tiktok' | 'facebook';
 
 export interface DiscountSpec {
   type?: 'percent' | 'fixed' | 'nxm' | 'free' | (string & {});
@@ -20,6 +23,9 @@ export interface DayContent {
   vence?: string;
   url?: string;
   boton?: string;
+  /** `tipo: 'video'` (S4): which player to embed and the video URL or ID. */
+  provider?: VideoProvider;
+  videoUrl?: string;
 }
 
 export interface CampaignConfig {
