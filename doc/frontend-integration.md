@@ -342,7 +342,7 @@ Requieren `Authorization: Bearer <session token>` con rol `superadmin` (`403` pa
   }
   ```
   → `201 Created` `AdminUser` (`400` si `tenantId` no existe; crea usuario en Firebase Auth + custom claims + doc `users/{uid}` con rollback automático si falla). Si se omite `password`, la API genera una contraseña aleatoria y la devuelve **una sola vez** en la respuesta como `temporaryPassword` (no se almacena en texto plano ni se expone en listados).
-- **32. `PUT /super/admins/:key`** → Request: `{ "email"?, "name"?, "role"?, "tenantId"?, "active"? }` → `200 OK` `AdminUser`.
+- **32. `PUT /super/admins/:key`** → Request: `{ "email"?, "name"?, "password"?, "role"?, "tenantId"?, "active"? }` → `200 OK` `AdminUser`. `password` (opcional) rota la contraseña en Firebase Auth + `passwordHash`; si se omite, la actual queda intacta. Nunca se refleja en la respuesta.
 - **33. `DELETE /super/admins/:key`** → `204 No Content` (desactiva con `active: false` y revoca refresh tokens en Firebase Auth; conserva el documento).
 
 ---

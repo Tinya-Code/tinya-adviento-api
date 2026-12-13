@@ -154,6 +154,11 @@ export class SuperAdminsService {
     }
 
     const current = existing.data() as UserDocument;
+    // Password rotation: hash is persisted first, Auth is updated after; if the
+    // Auth call fails the document is rolled back so hash and Auth never diverge.
+    const passwordHash = dto.password
+      ? hashPassword(dto.password)
+      : undefined;
     const updated: UserDocument = {
       ...current,
       ...(dto.email !== undefined ? { email: dto.email } : {}),
@@ -161,6 +166,7 @@ export class SuperAdminsService {
       ...(dto.role !== undefined ? { role: dto.role } : {}),
       ...(dto.tenantId !== undefined ? { tenantId: dto.tenantId } : {}),
       ...(dto.active !== undefined ? { active: dto.active } : {}),
+      ...(passwordHash !== undefined ? { passwordHash } : {}),
     };
 
     if (dto.role !== undefined || dto.tenantId !== undefined) {
@@ -171,6 +177,19 @@ export class SuperAdminsService {
     }
 
     await docRef.set(updated);
+
+    if (dto.password) {
+      try {
+        await this.firebaseService.auth.updateUser(uid, {
+          password: dto.password,
+        });
+      } catch (error) {
+        // Compensating rollback: restore the previous document (old hash).
+        await docRef.set(current).catch(() => undefined);
+        throw error;
+      }
+    }
+
     return this.toAdminUserResponse(uid, updated);
   }
 

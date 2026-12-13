@@ -11,6 +11,7 @@ function createService() {
   const set = vi.fn(async () => undefined);
   const createUser = vi.fn(async () => ({ uid: UID }));
   const setCustomUserClaims = vi.fn(async () => undefined);
+  const updateUser = vi.fn(async () => undefined);
 
   const collections: Record<string, unknown> = {
     tenants: {
@@ -67,7 +68,7 @@ function createService() {
     firestore: {
       collection: vi.fn((name: string) => collections[name]),
     },
-    auth: { createUser, setCustomUserClaims },
+    auth: { createUser, setCustomUserClaims, updateUser },
   } as unknown as FirebaseService;
 
   return {
@@ -75,6 +76,7 @@ function createService() {
     set,
     createUser,
     setCustomUserClaims,
+    updateUser,
   };
 }
 
@@ -116,5 +118,34 @@ describe('SuperAdminsService.createAdmin password handling', () => {
 
     expect(list[0]).not.toHaveProperty('temporaryPassword');
     expect(single).not.toHaveProperty('temporaryPassword');
+  });
+
+  it('updates the password in Auth and Firestore only when one is sent', async () => {
+    const { service, set, updateUser } = createService();
+
+    const res = await service.updateAdmin(UID, { password: 'NuevaClave123!' });
+
+    expect(updateUser).toHaveBeenCalledWith(UID, {
+      password: 'NuevaClave123!',
+    });
+    const written = set.mock.calls.at(-1)?.[0] as { passwordHash?: string };
+    expect(written.passwordHash).toBeDefined();
+    expect(verifyPassword('NuevaClave123!', written.passwordHash as string)).toBe(
+      true,
+    );
+    // No password material leaves the API on update.
+    expect(res).not.toHaveProperty('password');
+    expect(res).not.toHaveProperty('temporaryPassword');
+    expect(res).not.toHaveProperty('passwordHash');
+  });
+
+  it('keeps the current password untouched when update sends none', async () => {
+    const { service, set, updateUser } = createService();
+
+    await service.updateAdmin(UID, { name: 'Admin Renombrado' });
+
+    expect(updateUser).not.toHaveBeenCalled();
+    const written = set.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(written).not.toHaveProperty('passwordHash');
   });
 });
