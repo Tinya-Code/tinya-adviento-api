@@ -73,7 +73,6 @@ export class SeedService implements OnModuleInit {
       await tenantRef.set({
         id: tenantId,
         name: tenantName,
-        plan: 'pro',
         status: 'active',
         createdAt: nowIsoUtc(),
       });

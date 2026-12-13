@@ -322,10 +322,10 @@ Aplica `config.canje.vence` a todos los días `tipo: "cupon"` cuyo `vence` sea d
 Requieren `Authorization: Bearer <session token>` con rol `superadmin` (`403` para `admin` o `usuario`).
 
 ### 24–28. Tenants (`/super/tenants`)
-- **24. `GET /super/tenants`** → `Tenant[]` (`{ id, name, plan, status, createdAt }`).
+- **24. `GET /super/tenants`** → `Tenant[]` (`{ id, name, status, createdAt }`).
 - **25. `GET /super/tenants/:key`** → `Tenant`.
-- **26. `POST /super/tenants`** → Request: `{ "name": "Cafetería Sol", "plan": "pro", "status": "active" }` → `201 Created` `Tenant`.
-- **27. `PUT /super/tenants/:key`** → Request: `{ "name"?, "plan"?, "status"? }` → `200 OK` `Tenant`.
+- **26. `POST /super/tenants`** → Request: `{ "name": "Cafetería Sol", "status": "active" }` → `201 Created` `Tenant`.
+- **27. `PUT /super/tenants/:key`** → Request: `{ "name"?, "status"? }` → `200 OK` `Tenant`.
 - **28. `DELETE /super/tenants/:key`** → `204 No Content` (`409 Conflict` si el tenant tiene admins activos o una campaña).
 
 ### 29–33. Admins (`/super/admins`)
