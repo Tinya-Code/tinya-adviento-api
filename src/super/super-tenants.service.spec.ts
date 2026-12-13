@@ -34,6 +34,73 @@ function createService(legacyData: Record<string, unknown>) {
   return { service: new SuperTenantsService(firebaseService), set };
 }
 
+describe('SuperTenantsService listTenants pagination & search (S1)', () => {
+  function createService(docs: Array<{ id: string; data: Record<string, unknown> }>) {
+    const collection = {
+      get: async () => ({ docs: docs.map((d) => ({ id: d.id, data: () => d.data })) }),
+    };
+    const firestore = { collection: vi.fn(() => collection) };
+    const firebaseService = { firestore } as unknown as FirebaseService;
+    return new SuperTenantsService(firebaseService);
+  }
+
+  const baseDocs = [
+    { id: 't_1', data: { name: 'Café Sol', status: 'active', createdAt: '2026-01-01T00:00:00.000Z' } },
+    { id: 't_2', data: { name: 'Panadería María', status: 'active', createdAt: '2026-01-02T00:00:00.000Z' } },
+    { id: 't_3', data: { name: 'Café del Centro', status: 'suspended', createdAt: '2026-01-03T00:00:00.000Z' } },
+    { id: 't_4', data: { name: 'Librería ABC', status: 'active', createdAt: '2026-01-04T00:00:00.000Z' } },
+  ];
+
+  it('returns all tenants without params', async () => {
+    const service = createService(baseDocs);
+    const page = await service.listTenants();
+    expect(page.items).toHaveLength(4);
+    expect(page.nextCursor).toBeUndefined();
+    expect(page.total).toBe(4);
+  });
+
+  it('limits results to `limit` and sets nextCursor', async () => {
+    const service = createService(baseDocs);
+    const page = await service.listTenants({ limit: 2 });
+    expect(page.items).toHaveLength(2);
+    expect(page.items.map((i) => i.id)).toEqual(['t_1', 't_2']);
+    expect(page.nextCursor).toBe('t_2');
+    expect(page.total).toBe(4);
+  });
+
+  it('continues after `cursor`', async () => {
+    const service = createService(baseDocs);
+    const page = await service.listTenants({ limit: 2, cursor: 't_2' });
+    expect(page.items).toHaveLength(2);
+    expect(page.items.map((i) => i.id)).toEqual(['t_3', 't_4']);
+    expect(page.nextCursor).toBeUndefined();
+  });
+
+  it('filters by search (case-insensitive, contains)', async () => {
+    const service = createService(baseDocs);
+    const page = await service.listTenants({ search: 'café' });
+    expect(page.items.map((i) => i.id)).toEqual(['t_1', 't_3']);
+    expect(page.total).toBe(2);
+  });
+
+  it('combines search + limit + cursor', async () => {
+    const service = createService(baseDocs);
+    const page = await service.listTenants({ search: 'café', limit: 1 });
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0].id).toBe('t_1');
+    expect(page.nextCursor).toBe('t_1');
+    expect(page.total).toBe(2);
+  });
+
+  it('returns empty page when search matches nothing', async () => {
+    const service = createService(baseDocs);
+    const page = await service.listTenants({ search: 'xyz' });
+    expect(page.items).toEqual([]);
+    expect(page.nextCursor).toBeUndefined();
+    expect(page.total).toBe(0);
+  });
+});
+
 describe('SuperTenantsService plan removal (S7)', () => {
   const base = {
     name: 'Café Sol',
@@ -58,7 +125,7 @@ describe('SuperTenantsService plan removal (S7)', () => {
     const list = await service.listTenants();
 
     expect(single).not.toHaveProperty('plan');
-    expect(list[0]).not.toHaveProperty('plan');
+    expect(list.items[0]).not.toHaveProperty('plan');
   });
 
   it('does not propagate plan through updates', async () => {

@@ -12,6 +12,25 @@ export interface TenantRecord {
   createdAt: string;
 }
 
+/** Query params accepted by `listTenants` (multitenant-scope S1). */
+export interface ListTenantsParams {
+  /** Case-insensitive substring match on the tenant name. */
+  search?: string;
+  /** Maximum number of items to return. */
+  limit?: number;
+  /** Id of the last item of the previous page (start after it). */
+  cursor?: string;
+}
+
+/** Paginated page of tenants. */
+export interface TenantPage {
+  items: TenantRecord[];
+  /** Id of the last returned item when more results remain; absent otherwise. */
+  nextCursor?: string;
+  /** Total number of items matching the search (before pagination). */
+  total: number;
+}
+
 @Injectable()
 export class SuperTenantsService {
   constructor(private readonly firebaseService: FirebaseService) {}
@@ -20,11 +39,40 @@ export class SuperTenantsService {
     return this.firebaseService.firestore.collection('tenants');
   }
 
-  async listTenants(): Promise<TenantRecord[]> {
+  async listTenants(params?: ListTenantsParams): Promise<TenantPage> {
     const snap = await this.collection.get();
-    return snap.docs.map((doc) =>
+    let records = snap.docs.map((doc) =>
       this.toRecord(doc.id, doc.data() as Record<string, unknown>),
     );
+
+    // Search: case-insensitive substring match on the tenant name.
+    if (params?.search) {
+      const term = params.search.toLowerCase().trim();
+      if (term) {
+        records = records.filter((r) => r.name.toLowerCase().includes(term));
+      }
+    }
+
+    const total = records.length;
+
+    // Cursor: start after the doc with this id.
+    let startIndex = 0;
+    if (params?.cursor) {
+      const cursorIndex = records.findIndex((r) => r.id === params.cursor);
+      startIndex = cursorIndex >= 0 ? cursorIndex + 1 : records.length;
+    }
+    records = records.slice(startIndex);
+
+    // Limit: cap the page size.
+    const limit = params?.limit ?? records.length;
+    const page = records.slice(0, limit);
+
+    const nextCursor =
+      page.length === limit && startIndex + page.length < total
+        ? page[page.length - 1]?.id
+        : undefined;
+
+    return { items: page, nextCursor, total };
   }
 
   async getTenant(key: string): Promise<TenantRecord> {

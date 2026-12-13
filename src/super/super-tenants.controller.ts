@@ -8,6 +8,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
   UseFilters,
   UseGuards,
   UseInterceptors,
@@ -17,7 +18,7 @@ import { AdminExceptionFilter } from '../common/filters/admin-exception/admin-ex
 import { RolesGuard } from '../common/guards/roles/roles.guard.js';
 import { SessionAuthGuard } from '../common/guards/session-auth/session-auth.guard.js';
 import { RenewedTokenInterceptor } from '../common/interceptors/renewed-token/renewed-token.interceptor.js';
-import { CreateTenantDto, UpdateTenantDto } from './dto/tenant.dto.js';
+import { CreateTenantDto, ListTenantsQuery, UpdateTenantDto } from './dto/tenant.dto.js';
 import { SuperTenantsService } from './super-tenants.service.js';
 
 @Controller('super/tenants')
@@ -29,8 +30,12 @@ export class SuperTenantsController {
   constructor(private readonly tenantsService: SuperTenantsService) {}
 
   @Get()
-  listTenants() {
-    return this.tenantsService.listTenants();
+  listTenants(@Query() query: ListTenantsQuery) {
+    return this.tenantsService.listTenants({
+      search: query.search,
+      limit: query.limit ? Number(query.limit) : undefined,
+      cursor: query.cursor,
+    });
   }
 
   @Get(':key')

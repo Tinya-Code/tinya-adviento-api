@@ -18,3 +18,18 @@ export class UpdateTenantDto {
   @IsString()
   status?: string;
 }
+
+/** Query params for `GET /super/tenants` (multitenant-scope S1). */
+export class ListTenantsQuery {
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  @IsOptional()
+  @IsString()
+  limit?: string;
+
+  @IsOptional()
+  @IsString()
+  cursor?: string;
+}
