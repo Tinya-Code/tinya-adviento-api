@@ -55,9 +55,12 @@ export class SeedService implements OnModuleInit {
     const email =
       this.configService.get<string>('SEED_SUPERADMIN_EMAIL') ??
       'superadmin@adviento.local';
-    const password =
-      this.configService.get<string>('SEED_SUPERADMIN_PASSWORD') ??
-      'SuperAdmin123!';
+    const password = this.configService.get<string>('SEED_SUPERADMIN_PASSWORD');
+    if (!password) {
+      throw new Error(
+        'SEED_SUPERADMIN_PASSWORD is not set: refusing to seed the superadmin with a default password. Set the variable before running the seed.',
+      );
+    }
     const name =
       this.configService.get<string>('SEED_SUPERADMIN_NAME') ?? 'Super Admin';
 
