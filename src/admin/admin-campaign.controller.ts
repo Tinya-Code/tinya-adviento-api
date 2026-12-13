@@ -1,0 +1,59 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Put,
+  Query,
+  UseFilters,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { CurrentUser } from '../common/decorators/current-user/current-user.decorator.js';
+import { Roles } from '../common/decorators/roles/roles.decorator.js';
+import { AdminExceptionFilter } from '../common/filters/admin-exception/admin-exception.filter.js';
+import { RolesGuard } from '../common/guards/roles/roles.guard.js';
+import { SessionAuthGuard } from '../common/guards/session-auth/session-auth.guard.js';
+import { RenewedTokenInterceptor } from '../common/interceptors/renewed-token/renewed-token.interceptor.js';
+import type { SessionUser } from '../common/types/auth.types.js';
+import {
+  AdminCampaignService,
+  type UpdateCurrentCampaignBody,
+} from './admin-campaign.service.js';
+
+@Controller('admin/campaigns/current')
+@UseFilters(AdminExceptionFilter)
+@UseGuards(SessionAuthGuard, RolesGuard)
+@Roles('admin', 'superadmin')
+@UseInterceptors(RenewedTokenInterceptor)
+export class AdminCampaignController {
+  constructor(private readonly campaignService: AdminCampaignService) {}
+
+  @Get()
+  getCurrent(
+    @CurrentUser() user: SessionUser,
+    @Query('tenantId') tenantId?: string,
+  ) {
+    return this.campaignService.getCurrentCampaign(user, tenantId);
+  }
+
+  @Put()
+  updateCurrent(
+    @CurrentUser() user: SessionUser,
+    @Body() body: UpdateCurrentCampaignBody,
+    @Query('tenantId') tenantId?: string,
+  ) {
+    return this.campaignService.updateCurrentCampaign(user, body, tenantId);
+  }
+
+  @Post('apply-deadline')
+  @HttpCode(HttpStatus.OK)
+  applyDeadline(
+    @CurrentUser() user: SessionUser,
+    @Query('tenantId') tenantId?: string,
+  ) {
+    return this.campaignService.applyDeadline(user, tenantId);
+  }
+}

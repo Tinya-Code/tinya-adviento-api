@@ -1,0 +1,188 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { FieldValue } from 'firebase-admin/firestore';
+import { AdminHttpException } from '../common/exceptions/admin-http.exception.js';
+import { SessionUser } from '../common/types/auth.types.js';
+import { DayContent } from '../common/types/campaign.types.js';
+import { FirebaseService } from '../firebase/firebase.service.js';
+import { resolveTenantCampaign } from './admin-campaign.helper.js';
+import { CreateDayDto, UpdateDayDto } from './dto/day-content.dto.js';
+
+@Injectable()
+export class AdminDaysService {
+  constructor(private readonly firebaseService: FirebaseService) {}
+
+  async listDays(
+    user: SessionUser,
+    requestedTenantId?: string,
+  ): Promise<DayContent[]> {
+    const campaign = await resolveTenantCampaign(
+      this.firebaseService,
+      user,
+      requestedTenantId,
+    );
+
+    const snap = await this.firebaseService.firestore
+      .collection('campaigns')
+      .doc(campaign.slug)
+      .collection('days')
+      .get();
+
+    const days = !snap.empty
+      ? snap.docs.map((d) => d.data() as DayContent)
+      : Object.values(campaign.config?.dias ?? {});
+
+    return days.sort((a, b) => a.day - b.day);
+  }
+
+  async getDay(
+    user: SessionUser,
+    key: string,
+    requestedTenantId?: string,
+  ): Promise<DayContent> {
+    const dayNum = this.parseDayKey(key);
+    const campaign = await resolveTenantCampaign(
+      this.firebaseService,
+      user,
+      requestedTenantId,
+    );
+
+    const doc = await this.firebaseService.firestore
+      .collection('campaigns')
+      .doc(campaign.slug)
+      .collection('days')
+      .doc(String(dayNum))
+      .get();
+
+    if (doc.exists) {
+      return doc.data() as DayContent;
+    }
+
+    const fromConfig = campaign.config?.dias?.[String(dayNum)];
+    if (fromConfig) {
+      return fromConfig;
+    }
+
+    throw new AdminHttpException({
+      status: HttpStatus.NOT_FOUND,
+      message: `Day ${dayNum} not found`,
+    });
+  }
+
+  async createDay(
+    user: SessionUser,
+    dto: CreateDayDto,
+    requestedTenantId?: string,
+  ): Promise<DayContent> {
+    const campaign = await resolveTenantCampaign(
+      this.firebaseService,
+      user,
+      requestedTenantId,
+    );
+
+    const db = this.firebaseService.firestore;
+    const campaignRef = db.collection('campaigns').doc(campaign.slug);
+    const dayRef = campaignRef.collection('days').doc(String(dto.day));
+    const existing = await dayRef.get();
+
+    if (existing.exists || campaign.config?.dias?.[String(dto.day)]) {
+      throw new AdminHttpException({
+        status: HttpStatus.BAD_REQUEST,
+        message: `Day ${dto.day} already exists`,
+      });
+    }
+
+    const dayContent = Object.assign({}, dto) as DayContent;
+    const batch = db.batch();
+    batch.set(dayRef, dayContent);
+    batch.update(campaignRef, {
+      [`config.dias.${dto.day}`]: dayContent,
+    });
+    await batch.commit();
+
+    return dayContent;
+  }
+
+  async updateDay(
+    user: SessionUser,
+    key: string,
+    dto: UpdateDayDto,
+    requestedTenantId?: string,
+  ): Promise<DayContent> {
+    const dayNum = this.parseDayKey(key);
+    if (dto.day !== undefined && dto.day !== dayNum) {
+      throw new AdminHttpException({
+        status: HttpStatus.BAD_REQUEST,
+        message: 'Day number cannot be changed on update',
+      });
+    }
+
+    const campaign = await resolveTenantCampaign(
+      this.firebaseService,
+      user,
+      requestedTenantId,
+    );
+
+    const db = this.firebaseService.firestore;
+    const campaignRef = db.collection('campaigns').doc(campaign.slug);
+    const dayRef = campaignRef.collection('days').doc(String(dayNum));
+    const existingSnap = await dayRef.get();
+    const existing = existingSnap.exists
+      ? (existingSnap.data() as DayContent)
+      : campaign.config?.dias?.[String(dayNum)];
+
+    if (!existing) {
+      throw new AdminHttpException({
+        status: HttpStatus.NOT_FOUND,
+        message: `Day ${dayNum} not found`,
+      });
+    }
+
+    const updated: DayContent = Object.assign({}, existing, dto, {
+      day: dayNum,
+    }) as DayContent;
+
+    const batch = db.batch();
+    batch.set(dayRef, updated);
+    batch.update(campaignRef, {
+      [`config.dias.${dayNum}`]: updated,
+    });
+    await batch.commit();
+
+    return updated;
+  }
+
+  async deleteDay(
+    user: SessionUser,
+    key: string,
+    requestedTenantId?: string,
+  ): Promise<void> {
+    const dayNum = this.parseDayKey(key);
+    const campaign = await resolveTenantCampaign(
+      this.firebaseService,
+      user,
+      requestedTenantId,
+    );
+
+    const db = this.firebaseService.firestore;
+    const campaignRef = db.collection('campaigns').doc(campaign.slug);
+    const dayRef = campaignRef.collection('days').doc(String(dayNum));
+
+    const batch = db.batch();
+    batch.delete(dayRef);
+    batch.update(campaignRef, {
+      [`config.dias.${dayNum}`]: FieldValue.delete(),
+    });
+    await batch.commit();
+  }
+
+  private parseDayKey(key: string): number {
+    const num = Number(key);
+    if (!Number.isInteger(num) || num < 1 || num > 31) {
+      throw new AdminHttpException({
+        status: HttpStatus.BAD_REQUEST,
+        message: 'Day key must be an integer between 1 and 31',
+      });
+    }
+    return num;
+  }
+}

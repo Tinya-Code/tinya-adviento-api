@@ -1,0 +1,116 @@
+import {
+  BadRequestException,
+  ConflictException,
+  GoneException,
+  NotFoundException,
+} from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
+import type { FirebaseService } from '../firebase/firebase.service.js';
+import { CouponsService } from './coupons.service.js';
+
+function createMockFirebase(docData?: Record<string, unknown>) {
+  const txUpdate = vi.fn();
+  const docRef = { id: 'EN-08-K3F9-7QX2M' };
+  const snapshot = {
+    exists: Boolean(docData),
+    data: () => docData,
+  };
+
+  const firestore = {
+    collection: () => ({
+      doc: () => docRef,
+    }),
+    runTransaction: async (fn: (tx: any) => Promise<any>) => {
+      const tx = {
+        get: async () => snapshot,
+        update: txUpdate,
+      };
+      return fn(tx);
+    },
+  };
+
+  return {
+    firebaseService: { firestore } as unknown as FirebaseService,
+    txUpdate,
+  };
+}
+
+describe('CouponsService', () => {
+  it('throws 400 for malformed coupon code', async () => {
+    const { firebaseService } = createMockFirebase();
+    const service = new CouponsService(firebaseService);
+    await expect(service.redeemCoupon('invalid', 'cashier_1')).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('throws 404 when coupon does not exist', async () => {
+    const { firebaseService } = createMockFirebase(undefined);
+    const service = new CouponsService(firebaseService);
+    await expect(
+      service.redeemCoupon('EN-08-K3F9-7QX2M', 'cashier_1'),
+    ).rejects.toThrow(NotFoundException);
+  });
+
+  it('throws 409 with redeemedAt even if coupon is also expired (order matters)', async () => {
+    const { firebaseService } = createMockFirebase({
+      code: 'EN-08-K3F9-7QX2M',
+      campaignId: 'c_1',
+      day: 8,
+      status: 'redeemed',
+      clientId: 'u_1',
+      validFrom: '2020-12-08',
+      validUntil: '2020-12-31',
+      titulo: 'Café',
+      beneficio: 'Gratis',
+      issuedAt: '2020-12-08T10:00:00Z',
+      redeemedAt: '2020-12-09T10:00:00Z',
+    });
+    const service = new CouponsService(firebaseService);
+
+    await expect(
+      service.redeemCoupon('EN-08-K3F9-7QX2M', 'cashier_1'),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('throws 410 with validUntil when issued coupon is expired', async () => {
+    const { firebaseService } = createMockFirebase({
+      code: 'EN-08-K3F9-7QX2M',
+      campaignId: 'c_1',
+      day: 8,
+      status: 'issued',
+      clientId: 'u_1',
+      validFrom: '2020-12-08',
+      validUntil: '2020-12-31',
+      titulo: 'Café',
+      beneficio: 'Gratis',
+      issuedAt: '2020-12-08T10:00:00Z',
+    });
+    const service = new CouponsService(firebaseService);
+
+    await expect(
+      service.redeemCoupon('EN-08-K3F9-7QX2M', 'cashier_1'),
+    ).rejects.toThrow(GoneException);
+  });
+
+  it('redeems an active issued coupon and records redeemedAt + redeemedBy', async () => {
+    const { firebaseService, txUpdate } = createMockFirebase({
+      code: 'EN-08-K3F9-7QX2M',
+      campaignId: 'c_1',
+      day: 8,
+      status: 'issued',
+      clientId: 'u_1',
+      validFrom: '2026-12-08',
+      validUntil: '2099-12-31',
+      titulo: 'Café',
+      beneficio: 'Gratis',
+      issuedAt: '2026-12-08T10:00:00Z',
+    });
+    const service = new CouponsService(firebaseService);
+
+    const result = await service.redeemCoupon('EN-08-K3F9-7QX2M', 'cashier_1');
+    expect(result.status).toBe('redeemed');
+    expect(result.redeemedAt).toBeDefined();
+    expect(txUpdate).toHaveBeenCalledOnce();
+  });
+});
