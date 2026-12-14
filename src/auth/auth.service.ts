@@ -96,6 +96,15 @@ export class AuthService {
   }
 
   /**
+   * Normaliza un teléfono a dígitos únicamente, sin prefijo `+` ni
+   * formato. Se usa tanto al guardar como al consultar para que el
+   * login coincida con registros legacy que aún guardan `+`.
+   */
+  private normalizePhone(phone: string): string {
+    return phone.replace(/\D/g, '');
+  }
+
+  /**
    * Registra un usuario (rol `usuario`) creado por el admin.
    * Solo nombre y teléfono: no hay email ni contraseña.
    * El documento se escribe directamente en Firestore `users/{uid}`.
@@ -106,7 +115,7 @@ export class AuthService {
     const userDoc: UserDocument = {
       email: '',
       name,
-      phone,
+      phone: this.normalizePhone(phone),
       role: 'usuario',
       active: true,
     };
@@ -127,9 +136,13 @@ export class AuthService {
    * crea una sesión y devuelve su token.
    */
   async loginByPhone(phone: string): Promise<AuthSessionResponse> {
+    const digits = this.normalizePhone(phone);
+
+    // Compat con documentos legacy que aún guardan el `+`: se aceptan ambas
+    // formas. Firestore `in` soporta hasta 10 valores.
     const snapshot = await this.firebaseService.firestore
       .collection('users')
-      .where('phone', '==', phone)
+      .where('phone', 'in', [digits, `+${digits}`])
       .limit(1)
       .get();
 

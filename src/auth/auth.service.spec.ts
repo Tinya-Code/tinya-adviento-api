@@ -5,12 +5,29 @@ import { AuthService } from './auth.service.js';
 const PHONE = '+5491123456789';
 const USER_ID = 'u_cliente';
 
+function baseDoc(phone: string) {
+  return {
+    id: USER_ID,
+    name: 'Cliente Test',
+    phone,
+    role: 'usuario' as const,
+    active: true,
+  };
+}
+
 function createMockFirebase(docData: Record<string, unknown> | undefined) {
+  const whereCalls: Array<{ field: string; op: string; value: unknown }> = [];
+  const setCalls: Array<{ uid: string; data: Record<string, unknown> }> = [];
+
   const docRef = {
     id: USER_ID,
-    get: async () => snapshot,
+    get: async () => docSnapshot,
+    set: vi.fn(async (data: Record<string, unknown>) => {
+      setCalls.push({ uid: USER_ID, data });
+    }),
   };
-  const snapshot = {
+
+  const docSnapshot = {
     exists: Boolean(docData),
     empty: !docData,
     data: () => docData,
@@ -18,9 +35,34 @@ function createMockFirebase(docData: Record<string, unknown> | undefined) {
   };
 
   const query = {
-    where: vi.fn(() => query),
+    where: vi.fn((field: string, op: string, value: unknown) => {
+      whereCalls.push({ field, op, value });
+      return query;
+    }),
     limit: vi.fn(() => query),
-    get: async () => snapshot,
+    doc: vi.fn(() => docRef),
+    get: async () => {
+      if (!docData) {
+        return { ...docSnapshot, empty: true, docs: [] };
+      }
+      const constraint = whereCalls[whereCalls.length - 1];
+      let matched: Record<string, unknown>[] = [docData];
+      if (constraint) {
+        const { field, op, value } = constraint;
+        if (op === 'in') {
+          const vals = Array.isArray(value) ? value : [value];
+          matched = matched.filter((d) => vals.includes(d[field]));
+        } else if (op === '==') {
+          matched = matched.filter((d) => d[field] === value);
+        }
+      }
+      return {
+        exists: matched.length > 0,
+        empty: matched.length === 0,
+        data: () => matched[0],
+        docs: matched.map((d) => ({ id: USER_ID, data: () => d })),
+      };
+    },
   };
 
   const firestore = {
@@ -30,11 +72,14 @@ function createMockFirebase(docData: Record<string, unknown> | undefined) {
   return {
     firebaseService: { firestore } as unknown as FirebaseService,
     query,
+    docRef,
+    whereCalls,
+    setCalls,
   };
 }
 
 function createService(docData: Record<string, unknown> | undefined) {
-  const { firebaseService, query } = createMockFirebase(docData);
+  const { firebaseService, query, docRef, whereCalls, setCalls } = createMockFirebase(docData);
   const service = new AuthService(
     firebaseService as FirebaseService,
     {
@@ -50,18 +95,12 @@ function createService(docData: Record<string, unknown> | undefined) {
     } as any,
     { get: vi.fn(() => undefined) } as any,
   );
-  return { service, query };
+  return { service, query, docRef, whereCalls, setCalls };
 }
 
 describe('AuthService.loginByPhone', () => {
   it('creates a session when user exists by phone', async () => {
-    const { service } = createService({
-      id: USER_ID,
-      name: 'Cliente Test',
-      phone: PHONE,
-      role: 'usuario',
-      active: true,
-    });
+    const { service } = createService(baseDoc(PHONE));
 
     const result = await service.loginByPhone(PHONE);
 
@@ -73,5 +112,46 @@ describe('AuthService.loginByPhone', () => {
     const { service } = createService(undefined);
 
     await expect(service.loginByPhone(PHONE)).rejects.toThrow();
+  });
+
+  it('queries both `digits` and `+digits` forms for compat with legacy docs', async () => {
+    const { service, whereCalls } = createService(baseDoc('+924932128'));
+
+    await service.loginByPhone('924932128');
+
+    expect(whereCalls).toContainEqual({
+      field: 'phone',
+      op: 'in',
+      value: ['924932128', '+924932128'],
+    });
+  });
+
+  it('finds a legacy doc stored as `+924932128` when the caller dials `924932128`', async () => {
+    const { service } = createService(baseDoc('+924932128'));
+
+    const result = await service.loginByPhone('924932128');
+
+    expect(result).toMatchObject({ token: 'session-token-123' });
+    expect(result.user).toMatchObject({ id: USER_ID, role: 'usuario' });
+  });
+
+  it('finds a digits-only doc', async () => {
+    const { service } = createService(baseDoc('924932128'));
+
+    const result = await service.loginByPhone('924932128');
+
+    expect(result).toMatchObject({ token: 'session-token-123' });
+    expect(result.user).toMatchObject({ id: USER_ID, role: 'usuario' });
+  });
+});
+
+describe('AuthService.register', () => {
+  it('stores the phone as digits only', async () => {
+    const { service, setCalls } = createService(undefined);
+
+    await service.register('Cliente Test', '+54 9 11 2345-6789');
+
+    expect(setCalls).toHaveLength(1);
+    expect(setCalls[0].data.phone).toBe('5491123456789');
   });
 });
