@@ -5,6 +5,8 @@ import type { AdminUsersService } from './admin-users.service.js';
 function createController() {
   const adminUsersService = {
     listUsers: vi.fn(),
+    updateUser: vi.fn(),
+    deleteUser: vi.fn(),
   } as unknown as AdminUsersService;
   const controller = new AdminUsersController(adminUsersService);
   return { controller, adminUsersService };
@@ -31,5 +33,40 @@ describe('AdminUsersController', () => {
     await controller.listUsers('tenant-root');
 
     expect(adminUsersService.listUsers).toHaveBeenCalledWith();
+  });
+
+  it('updates a client user by key (name + phone)', async () => {
+    const { controller, adminUsersService } = createController();
+    const updated = {
+      id: 'u1',
+      name: 'Ana Updated',
+      phone: '549112345678',
+      role: 'usuario' as const,
+      active: true,
+    };
+    adminUsersService.updateUser.mockResolvedValue(updated);
+
+    const result = await controller.updateUser('u1', {
+      name: 'Ana Updated',
+      phone: '+54 9 11 2345678',
+    });
+
+    expect(adminUsersService.updateUser).toHaveBeenCalledOnce();
+    expect(adminUsersService.updateUser).toHaveBeenCalledWith('u1', {
+      name: 'Ana Updated',
+      phone: '+54 9 11 2345678',
+    });
+    expect(result).toBe(updated);
+  });
+
+  it('deletes a client user by key', async () => {
+    const { controller, adminUsersService } = createController();
+    adminUsersService.deleteUser.mockResolvedValue(undefined);
+
+    const result = await controller.deleteUser('u1');
+
+    expect(adminUsersService.deleteUser).toHaveBeenCalledOnce();
+    expect(adminUsersService.deleteUser).toHaveBeenCalledWith('u1');
+    expect(result).toBeUndefined();
   });
 });
