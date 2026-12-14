@@ -8,12 +8,17 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { CurrentUser } from '../common/decorators/current-user/current-user.decorator.js';
-import { FirebaseAuthGuard } from '../common/guards/firebase-auth/firebase-auth.guard.js';
-import type { FirebaseCaller } from '../common/types/auth.types.js';
+import { SessionAuthGuard } from '../common/guards/session-auth/session-auth.guard.js';
+import type { SessionUser } from '../common/types/auth.types.js';
 import { CouponsService } from './coupons.service.js';
 
+/**
+ * All coupon routes require the API session issued by `POST /auth/login/phone`
+ * (SessionAuthGuard): every consumer in the front sits behind `publicAuthGuard`
+ * (logged-in clients), and the front has no Firebase identity for clients.
+ */
 @Controller()
-@UseGuards(FirebaseAuthGuard)
+@UseGuards(SessionAuthGuard)
 export class CouponsController {
   constructor(private readonly couponsService: CouponsService) {}
 
@@ -25,17 +30,17 @@ export class CouponsController {
   @Get('public/campaigns/:id/coupons')
   getWalletCoupons(
     @Param('id') campaignId: string,
-    @CurrentUser() caller: FirebaseCaller,
+    @CurrentUser() caller: SessionUser,
   ) {
-    return this.couponsService.getWalletCoupons(campaignId, caller.uid);
+    return this.couponsService.getWalletCoupons(campaignId, caller.id);
   }
 
   @Post('coupons/:code/redeem')
   @HttpCode(HttpStatus.OK)
   redeemCoupon(
     @Param('code') code: string,
-    @CurrentUser() caller: FirebaseCaller,
+    @CurrentUser() caller: SessionUser,
   ) {
-    return this.couponsService.redeemCoupon(code, caller.uid);
+    return this.couponsService.redeemCoupon(code, caller.id);
   }
 }
