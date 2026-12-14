@@ -32,25 +32,32 @@ export interface OpenDayResponse {
 export class CampaignsService {
   constructor(private readonly firebaseService: FirebaseService) {}
 
+  /**
+   * `clientId` opcional: la ruta pública no lleva identidad (sin guard), así
+   * que sin clientId se omite la query de `opens` y `openedDays` queda `[]`.
+   */
   async getPublicCampaignBySlug(
     slug: string,
-    clientId: string,
+    clientId?: string,
   ): Promise<PublicCampaignResponse> {
     const campaignDoc = await this.findCampaignBySlug(slug);
     if (!campaignDoc) {
       throw new NotFoundException('Campaign not found');
     }
 
-    const opensSnap = await this.firebaseService.firestore
-      .collection('campaigns')
-      .doc(campaignDoc.slug)
-      .collection('opens')
-      .doc(clientId)
-      .get();
+    let openedDays: number[] = [];
+    if (clientId) {
+      const opensSnap = await this.firebaseService.firestore
+        .collection('campaigns')
+        .doc(campaignDoc.slug)
+        .collection('opens')
+        .doc(clientId)
+        .get();
 
-    const openedDays = opensSnap.exists
-      ? (((opensSnap.data() as { days?: number[] }).days ?? []) as number[])
-      : [];
+      openedDays = opensSnap.exists
+        ? (((opensSnap.data() as { days?: number[] }).days ?? []) as number[])
+        : [];
+    }
 
     return {
       id: campaignDoc.id,

@@ -1,0 +1,99 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { CampaignsController } from './campaigns.controller.js';
+import { CampaignsService } from './campaigns.service.js';
+import { SessionService } from '../auth/session.service.js';
+import { IdentityResolutionService } from '../auth/identity-resolution.service.js';
+import { FirebaseService } from '../firebase/firebase.service.js';
+
+/**
+ * Auth contract of the public campaign routes:
+ * - `GET /public/campaigns/:slug` is PUBLIC: no Authorization required.
+ * - `POST /campaigns/:id/days/:n/open` authenticates with the API session
+ *   token issued by `POST /auth/login/phone` (SessionAuthGuard), not with a
+ *   Firebase ID token (the front has no Firebase anonymous auth).
+ */
+describe('CampaignsController (auth contract)', () => {
+  let app: INestApplication;
+  let campaignsService: {
+    getPublicCampaignBySlug: ReturnType<typeof vi.fn>;
+    openDay: ReturnType<typeof vi.fn>;
+  };
+  let sessionService: { validateAndMaybeRenew: ReturnType<typeof vi.fn> };
+  let identityService: { resolveByUid: ReturnType<typeof vi.fn> };
+
+  beforeEach(async () => {
+    campaignsService = {
+      getPublicCampaignBySlug: vi.fn().mockResolvedValue({
+        id: 'c1',
+        slug: 'aviento',
+        status: 'live',
+        config: {},
+        openedDays: [],
+      }),
+      openDay: vi.fn().mockResolvedValue({ openedDays: [3] }),
+    };
+    sessionService = { validateAndMaybeRenew: vi.fn() };
+    identityService = { resolveByUid: vi.fn() };
+
+    const moduleRef = await Test.createTestingModule({
+      controllers: [CampaignsController],
+      providers: [
+        { provide: CampaignsService, useValue: campaignsService },
+        { provide: SessionService, useValue: sessionService },
+        { provide: IdentityResolutionService, useValue: identityService },
+        // Required while the controller still references FirebaseAuthGuard.
+        {
+          provide: FirebaseService,
+          useValue: { isAppCheckEnabled: false, auth: { verifyIdToken: vi.fn() } },
+        },
+      ],
+    }).compile();
+
+    app = moduleRef.createNestApplication();
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('GET /public/campaigns/:slug responds 200 without any Authorization header', async () => {
+    await request(app.getHttpServer())
+      .get('/public/campaigns/aviento')
+      .expect(200);
+
+    expect(campaignsService.getPublicCampaignBySlug).toHaveBeenCalledWith('aviento');
+  });
+
+  it('POST /campaigns/:id/days/:n/open responds 401 without a token', async () => {
+    await request(app.getHttpServer())
+      .post('/campaigns/c1/days/3/open')
+      .expect(401);
+
+    expect(campaignsService.openDay).not.toHaveBeenCalled();
+  });
+
+  it('POST /campaigns/:id/days/:n/open accepts the API session token and passes its uid', async () => {
+    sessionService.validateAndMaybeRenew.mockResolvedValue({
+      session: { uid: 'u-9' },
+      renewedToken: null,
+    });
+    identityService.resolveByUid.mockResolvedValue({
+      id: 'u-9',
+      email: 'ana@example.com',
+      name: 'Ana',
+      role: 'usuario',
+    });
+
+    await request(app.getHttpServer())
+      .post('/campaigns/c1/days/3/open')
+      .set('Authorization', 'Bearer session-1')
+      .expect(201);
+
+    expect(campaignsService.openDay).toHaveBeenCalledWith('c1', '3', 'u-9');
+  });
+});
