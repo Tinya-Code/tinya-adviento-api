@@ -49,6 +49,11 @@ export class AdminUsersController {
     return this.usersService.listUsers(user, tenantId);
   }
 
+  @Get(':key')
+  getUser(@Param('key') key: string, @CurrentUser() user: SessionUser) {
+    return this.usersService.getUser(key, user);
+  }
+
   @Put(':key')
   updateUser(
     @Param('key') key: string,

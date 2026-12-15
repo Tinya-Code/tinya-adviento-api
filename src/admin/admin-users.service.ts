@@ -80,6 +80,20 @@ export class AdminUsersService {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /** Single-row read for the edit form (S4): same tenant ownership as update. */
+  async getUser(key: string, caller: ClientUserCaller): Promise<ClientUserResponse> {
+    const existing = await this.usersCollection.doc(key).get();
+    if (!existing.exists) {
+      throw new AdminHttpException({
+        status: HttpStatus.NOT_FOUND,
+        message: 'Client user not found',
+      });
+    }
+    const data = existing.data() as UserDocument;
+    this.assertCanManage(data, caller);
+    return this.toClientUser(key, data);
+  }
+
   private toClientUser(id: string, doc: UserDocument): ClientUserResponse {
     return {
       id,

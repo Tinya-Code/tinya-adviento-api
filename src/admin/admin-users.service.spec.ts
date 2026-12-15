@@ -221,6 +221,50 @@ describe('AdminUsersService.updateUser', () => {
   });
 });
 
+describe('AdminUsersService.getUser', () => {
+  it('returns the client user row by key (S4 edit load)', async () => {
+    const { service } = createService([{ id: 'u1', data: () => ANA }]);
+
+    const result = await service.getUser('u1', SUPERADMIN);
+
+    expect(result).toEqual({
+      id: 'u1',
+      name: 'Ana Pérez',
+      phone: '+5491111111111',
+      role: 'usuario',
+      active: true,
+    });
+  });
+
+  it('throws 404 when the client user does not exist', async () => {
+    const { service } = createService([]);
+
+    await expect(service.getUser('missing', SUPERADMIN)).rejects.toMatchObject({
+      status: HttpStatus.NOT_FOUND,
+    });
+  });
+
+  it('throws 403 when the admin belongs to another tenant (S4)', async () => {
+    const { service } = createService([
+      { id: 'u1', data: () => ({ ...ANA, tenantId: 'tenant-2' }) },
+    ]);
+
+    await expect(service.getUser('u1', adminWith('tenant-1'))).rejects.toMatchObject({
+      status: HttpStatus.FORBIDDEN,
+    });
+  });
+
+  it('lets an admin read a user of their own tenant', async () => {
+    const { service } = createService([
+      { id: 'u1', data: () => ({ ...ANA, tenantId: 'tenant-1' }) },
+    ]);
+
+    const result = await service.getUser('u1', adminWith('tenant-1'));
+
+    expect(result.id).toBe('u1');
+  });
+});
+
 describe('AdminUsersService.deleteUser', () => {
   it('deletes the client user doc', async () => {
     const { service, doc, store } = createService([{ id: 'u1', data: () => ANA }]);

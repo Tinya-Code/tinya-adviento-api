@@ -5,6 +5,7 @@ import type { AdminUsersService } from './admin-users.service.js';
 function createController() {
   const adminUsersService = {
     listUsers: vi.fn(),
+    getUser: vi.fn(),
     updateUser: vi.fn(),
     deleteUser: vi.fn(),
   } as unknown as AdminUsersService;
@@ -36,6 +37,24 @@ describe('AdminUsersController', () => {
     await controller.listUsers(caller, 'tenant-root');
 
     expect(adminUsersService.listUsers).toHaveBeenCalledWith(caller, 'tenant-root');
+  });
+
+  it('delegates getUser with the session caller (edit load)', async () => {
+    const { controller, adminUsersService } = createController();
+    const row = {
+      id: 'u1',
+      name: 'Ana',
+      phone: '+5491111111111',
+      role: 'usuario' as const,
+      active: true,
+    };
+    adminUsersService.getUser.mockResolvedValue(row);
+
+    const result = await controller.getUser('u1', caller);
+
+    expect(adminUsersService.getUser).toHaveBeenCalledOnce();
+    expect(adminUsersService.getUser).toHaveBeenCalledWith('u1', caller);
+    expect(result).toBe(row);
   });
 
   it('updates a client user by key (name + phone)', async () => {
