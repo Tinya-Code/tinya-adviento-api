@@ -23,8 +23,8 @@ export class CouponsController {
   constructor(private readonly couponsService: CouponsService) {}
 
   @Get('coupons/:code')
-  getCoupon(@Param('code') code: string) {
-    return this.couponsService.getCouponByCode(code);
+  getCoupon(@Param('code') code: string, @CurrentUser() caller: SessionUser) {
+    return this.couponsService.getCouponByCode(code, caller.id);
   }
 
   @Get('public/campaigns/:id/coupons')

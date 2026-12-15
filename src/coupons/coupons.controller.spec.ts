@@ -79,7 +79,7 @@ describe('CouponsController (auth contract)', () => {
       .set('Authorization', 'Bearer session-1')
       .expect(200);
 
-    expect(couponsService.getCouponByCode).toHaveBeenCalledWith('CP-01');
+    expect(couponsService.getCouponByCode).toHaveBeenCalledWith('CP-01', 'u-9');
   });
 
   it('GET /public/campaigns/:id/coupons passes the session identity (caller.id)', async () => {

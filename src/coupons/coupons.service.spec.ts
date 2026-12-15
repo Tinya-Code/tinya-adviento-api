@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   GoneException,
   NotFoundException,
 } from '@nestjs/common';
@@ -10,7 +11,10 @@ import { CouponsService } from './coupons.service.js';
 
 function createMockFirebase(docData?: Record<string, unknown>) {
   const txUpdate = vi.fn();
-  const docRef = { id: 'EN-08-K3F9-7QX2M' };
+  const docRef = {
+    id: 'EN-08-K3F9-7QX2M',
+    get: async () => snapshot,
+  };
   const snapshot = {
     exists: Boolean(docData),
     data: () => docData,
@@ -69,7 +73,7 @@ describe('CouponsService', () => {
     const service = new CouponsService(firebaseService);
 
     await expect(
-      service.redeemCoupon('EN-08-K3F9-7QX2M', 'cashier_1'),
+      service.redeemCoupon('EN-08-K3F9-7QX2M', 'u_1'),
     ).rejects.toThrow(ConflictException);
   });
 
@@ -89,7 +93,7 @@ describe('CouponsService', () => {
     const service = new CouponsService(firebaseService);
 
     await expect(
-      service.redeemCoupon('EN-08-K3F9-7QX2M', 'cashier_1'),
+      service.redeemCoupon('EN-08-K3F9-7QX2M', 'u_1'),
     ).rejects.toThrow(GoneException);
   });
 
@@ -108,9 +112,70 @@ describe('CouponsService', () => {
     });
     const service = new CouponsService(firebaseService);
 
-    const result = await service.redeemCoupon('EN-08-K3F9-7QX2M', 'cashier_1');
+    const result = await service.redeemCoupon('EN-08-K3F9-7QX2M', 'u_1');
     expect(result.status).toBe('redeemed');
     expect(result.redeemedAt).toBeDefined();
     expect(txUpdate).toHaveBeenCalledOnce();
+  });
+
+  it('throws 403 when another client tries to redeem a coupon they do not own (S3)', async () => {
+    const { firebaseService, txUpdate } = createMockFirebase({
+      code: 'EN-08-K3F9-7QX2M',
+      campaignId: 'c_1',
+      day: 8,
+      status: 'issued',
+      clientId: 'u_1',
+      validFrom: '2026-12-08',
+      validUntil: '2099-12-31',
+      titulo: 'Café',
+      beneficio: 'Gratis',
+      issuedAt: '2026-12-08T10:00:00Z',
+    });
+    const service = new CouponsService(firebaseService);
+
+    await expect(
+      service.redeemCoupon('EN-08-K3F9-7QX2M', 'u_intruso'),
+    ).rejects.toThrow(ForbiddenException);
+    expect(txUpdate).not.toHaveBeenCalled();
+  });
+
+  it('reads a coupon by code for its owner', async () => {
+    const { firebaseService } = createMockFirebase({
+      code: 'EN-08-K3F9-7QX2M',
+      campaignId: 'c_1',
+      day: 8,
+      status: 'issued',
+      clientId: 'u_1',
+      validFrom: '2026-12-08',
+      validUntil: '2099-12-31',
+      titulo: 'Café',
+      beneficio: 'Gratis',
+      issuedAt: '2026-12-08T10:00:00Z',
+    });
+    const service = new CouponsService(firebaseService);
+
+    const result = await service.getCouponByCode('EN-08-K3F9-7QX2M', 'u_1');
+
+    expect(result.code).toBe('EN-08-K3F9-7QX2M');
+  });
+
+  it('throws 403 when another client reads a coupon by code (S3)', async () => {
+    const { firebaseService } = createMockFirebase({
+      code: 'EN-08-K3F9-7QX2M',
+      campaignId: 'c_1',
+      day: 8,
+      status: 'issued',
+      clientId: 'u_1',
+      validFrom: '2026-12-08',
+      validUntil: '2099-12-31',
+      titulo: 'Café',
+      beneficio: 'Gratis',
+      issuedAt: '2026-12-08T10:00:00Z',
+    });
+    const service = new CouponsService(firebaseService);
+
+    await expect(
+      service.getCouponByCode('EN-08-K3F9-7QX2M', 'u_intruso'),
+    ).rejects.toThrow(ForbiddenException);
   });
 });

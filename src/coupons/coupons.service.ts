@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   GoneException,
   Injectable,
   NotFoundException,
@@ -14,7 +15,11 @@ import { isValidCouponCodeFormat, toPublicCoupon } from './coupon-code.util.js';
 export class CouponsService {
   constructor(private readonly firebaseService: FirebaseService) {}
 
-  async getCouponByCode(code: string): Promise<PublicCoupon> {
+  /**
+   * Reads a coupon by code. The client endpoint is owner-only (S3): staff
+   * redemption goes through the tenant-scoped admin routes instead.
+   */
+  async getCouponByCode(code: string, callerId: string): Promise<PublicCoupon> {
     if (!isValidCouponCodeFormat(code)) {
       throw new BadRequestException('Malformed coupon code');
     }
@@ -28,7 +33,12 @@ export class CouponsService {
       throw new NotFoundException('Coupon not found');
     }
 
-    return toPublicCoupon(snapshot.data() as CouponDocument);
+    const data = snapshot.data() as CouponDocument;
+    if (data.clientId !== callerId) {
+      throw new ForbiddenException('Coupon does not belong to this client');
+    }
+
+    return toPublicCoupon(data);
   }
 
   async getWalletCoupons(
@@ -61,6 +71,12 @@ export class CouponsService {
       }
 
       const data = snapshot.data() as CouponDocument;
+
+      // Ownership precedes every status check (S3): a non-owner learns
+      // nothing about the coupon's state.
+      if (data.clientId !== redeemedBy) {
+        throw new ForbiddenException('Coupon does not belong to this client');
+      }
 
       // Rule 2: redeemed check precedes expiry check
       if (data.status === 'redeemed') {
