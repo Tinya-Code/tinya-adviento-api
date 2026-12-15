@@ -13,26 +13,29 @@ function createController() {
 }
 
 describe('AdminUsersController', () => {
-  it('delegates to adminUsersService.listUsers', async () => {
+  const caller = { id: 'a1', email: '', name: 'Admin', role: 'admin' as const, tenantId: 'tenant-1' };
+
+  it('delegates to adminUsersService.listUsers with the session caller', async () => {
     const { controller, adminUsersService } = createController();
     const expected = [
       { id: 'u1', name: 'Ana', phone: '+5491111111111', role: 'usuario', active: true },
     ];
     adminUsersService.listUsers.mockResolvedValue(expected);
 
-    const result = await controller.listUsers();
+    const result = await controller.listUsers(caller);
 
     expect(adminUsersService.listUsers).toHaveBeenCalledOnce();
+    expect(adminUsersService.listUsers).toHaveBeenCalledWith(caller, undefined);
     expect(result).toBe(expected);
   });
 
-  it('accepts and ignores the tenantId query param (clients are global)', async () => {
+  it('forwards the explicit tenantId query param to the service (S4)', async () => {
     const { controller, adminUsersService } = createController();
     adminUsersService.listUsers.mockResolvedValue([]);
 
-    await controller.listUsers('tenant-root');
+    await controller.listUsers(caller, 'tenant-root');
 
-    expect(adminUsersService.listUsers).toHaveBeenCalledWith();
+    expect(adminUsersService.listUsers).toHaveBeenCalledWith(caller, 'tenant-root');
   });
 
   it('updates a client user by key (name + phone)', async () => {
@@ -46,16 +49,20 @@ describe('AdminUsersController', () => {
     };
     adminUsersService.updateUser.mockResolvedValue(updated);
 
-    const result = await controller.updateUser('u1', {
-      name: 'Ana Updated',
-      phone: '+54 9 11 2345678',
-    });
+    const result = await controller.updateUser(
+      'u1',
+      {
+        name: 'Ana Updated',
+        phone: '+54 9 11 2345678',
+      },
+      caller,
+    );
 
     expect(adminUsersService.updateUser).toHaveBeenCalledOnce();
     expect(adminUsersService.updateUser).toHaveBeenCalledWith('u1', {
       name: 'Ana Updated',
       phone: '+54 9 11 2345678',
-    });
+    }, caller);
     expect(result).toBe(updated);
   });
 
@@ -63,10 +70,10 @@ describe('AdminUsersController', () => {
     const { controller, adminUsersService } = createController();
     adminUsersService.deleteUser.mockResolvedValue(undefined);
 
-    const result = await controller.deleteUser('u1');
+    const result = await controller.deleteUser('u1', caller);
 
     expect(adminUsersService.deleteUser).toHaveBeenCalledOnce();
-    expect(adminUsersService.deleteUser).toHaveBeenCalledWith('u1');
+    expect(adminUsersService.deleteUser).toHaveBeenCalledWith('u1', caller);
     expect(result).toBeUndefined();
   });
 });

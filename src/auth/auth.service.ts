@@ -108,8 +108,14 @@ export class AuthService {
    * Registra un usuario (rol `usuario`) creado por el admin.
    * Solo nombre y teléfono: no hay email ni contraseña.
    * El documento se escribe directamente en Firestore `users/{uid}`.
+   * `tenantId` nace con el usuario (S1): sale de la sesión del admin que
+   * registra, o del `?tenantId=` explícito cuando es superadmin.
    */
-  async register(name: string, phone: string): Promise<SessionUser> {
+  async register(
+    name: string,
+    phone: string,
+    tenantId?: string,
+  ): Promise<SessionUser> {
     const uid = randomBytes(16).toString('hex');
 
     const userDoc: UserDocument = {
@@ -117,6 +123,7 @@ export class AuthService {
       name,
       phone: this.normalizePhone(phone),
       role: 'usuario',
+      ...(tenantId ? { tenantId } : {}),
       active: true,
     };
 

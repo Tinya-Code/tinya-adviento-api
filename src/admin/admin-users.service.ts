@@ -14,12 +14,20 @@ export interface ClientUserResponse {
   active: boolean;
 }
 
+/** Caller scope constraining every client-user operation (S4). */
+export interface ClientUserCaller {
+  role: UserRole;
+  tenantId?: string;
+}
+
 /**
  * Read side of the client accounts created by `POST /auth/register`.
  *
  * Only `role == 'usuario'` rows: admins and superadmins have their own
- * resource (`/super/admins`). Clients are global — `AuthService.register()`
- * writes no `tenantId` — so there is nothing to scope by tenant.
+ * resource (`/super/admins`). Clients belong to the tenant their admin
+ * registered them with (`register()` writes `tenantId`), so every operation
+ * is constrained to the caller's tenant: a normal admin sees and manages
+ * only their own, a superadmin may act cross-tenant explicitly.
  */
 @Injectable()
 export class AdminUsersService {
@@ -29,8 +37,43 @@ export class AdminUsersService {
     return this.firebaseService.firestore.collection('users');
   }
 
-  async listUsers(): Promise<ClientUserResponse[]> {
-    const snap = await this.usersCollection.where('role', '==', 'usuario').get();
+  /**
+   * Resolves the effective tenant filter for a caller: the session tenant
+   * wins for a normal admin (a spoofed `?tenantId=` is ignored); a
+   * superadmin may pass one explicitly or omit it to list everything.
+   */
+  private tenantScope(caller: ClientUserCaller, requestedTenantId?: string) {
+    if (caller.role === 'superadmin') return requestedTenantId;
+    if (!caller.tenantId) {
+      throw new AdminHttpException({
+        status: HttpStatus.FORBIDDEN,
+        message: 'Admin session has no tenant scope',
+      });
+    }
+    return caller.tenantId;
+  }
+
+  /** Tenant ownership check for update/delete (S4). */
+  private assertCanManage(doc: UserDocument, caller: ClientUserCaller): void {
+    if (caller.role === 'superadmin') return;
+    if (!caller.tenantId || doc.tenantId !== caller.tenantId) {
+      throw new AdminHttpException({
+        status: HttpStatus.FORBIDDEN,
+        message: 'Client user belongs to another tenant',
+      });
+    }
+  }
+
+  async listUsers(
+    caller: ClientUserCaller,
+    requestedTenantId?: string,
+  ): Promise<ClientUserResponse[]> {
+    const tenantScope = this.tenantScope(caller, requestedTenantId);
+    const roleQuery = this.usersCollection.where('role', '==', 'usuario');
+    const snap = await (tenantScope
+      ? roleQuery.where('tenantId', '==', tenantScope)
+      : roleQuery
+    ).get();
 
     return snap.docs
       .map((doc) => this.toClientUser(doc.id, doc.data() as UserDocument))
@@ -50,6 +93,7 @@ export class AdminUsersService {
   async updateUser(
     key: string,
     dto: UpdateAdminUserDto,
+    caller: ClientUserCaller,
   ): Promise<ClientUserResponse> {
     const docRef = this.usersCollection.doc(key);
     const existing = await docRef.get();
@@ -59,6 +103,7 @@ export class AdminUsersService {
         message: 'Client user not found',
       });
     }
+    this.assertCanManage(existing.data() as UserDocument, caller);
 
     const current = this.toClientUser(key, existing.data() as UserDocument);
     const updateData: Partial<Pick<ClientUserResponse, 'name' | 'phone'>> = {};
@@ -82,7 +127,7 @@ export class AdminUsersService {
     };
   }
 
-  async deleteUser(key: string): Promise<void> {
+  async deleteUser(key: string, caller: ClientUserCaller): Promise<void> {
     const docRef = this.usersCollection.doc(key);
     const existing = await docRef.get();
     if (!existing.exists) {
@@ -91,6 +136,7 @@ export class AdminUsersService {
         message: 'Client user not found',
       });
     }
+    this.assertCanManage(existing.data() as UserDocument, caller);
 
     await docRef.delete();
   }

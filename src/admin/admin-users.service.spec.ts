@@ -10,8 +10,35 @@ const ANA = {
   active: true,
 };
 
+const SUPERADMIN = { id: 's1', email: '', name: 'Super', role: 'superadmin' as const };
+
+function adminWith(tenantId?: string) {
+  return {
+    id: 'a1',
+    email: '',
+    name: 'Admin',
+    role: 'admin' as const,
+    ...(tenantId ? { tenantId } : {}),
+  };
+}
+
 function createService(docs: Array<{ id: string; data: () => Record<string, unknown> }>) {
-  const where = vi.fn(() => ({ get: async () => ({ docs }) }));
+  const constraints: Array<{ field: string; op: string; value: unknown }> = [];
+  const query = {
+    where: vi.fn((field: string, op: string, value: unknown) => {
+      constraints.push({ field, op, value });
+      return query;
+    }),
+    get: async () => ({
+      docs: docs.filter((d) => {
+        const row = d.data();
+        return constraints.every((c) =>
+          c.op === '==' ? row[c.field] === c.value : true,
+        );
+      }),
+    }),
+  };
+  const where = query.where;
   const store = new Map(docs.map((d) => [d.id, { ...d.data() }]));
   const doc = vi.fn((key: string) => {
     const get = async () => {
@@ -41,7 +68,7 @@ describe('AdminUsersService.listUsers', () => {
   it('queries the users collection filtered by role usuario', async () => {
     const { service, where } = createService([]);
 
-    await service.listUsers();
+    await service.listUsers(SUPERADMIN);
 
     expect(where).toHaveBeenCalledOnce();
     expect(where).toHaveBeenCalledWith('role', '==', 'usuario');
@@ -50,7 +77,7 @@ describe('AdminUsersService.listUsers', () => {
   it('maps client rows to id, name, phone, role and active', async () => {
     const { service } = createService([{ id: 'u1', data: () => ANA }]);
 
-    const result = await service.listUsers();
+    const result = await service.listUsers(SUPERADMIN);
 
     expect(result).toEqual([
       { id: 'u1', name: 'Ana Pérez', phone: '+5491111111111', role: 'usuario', active: true },
@@ -64,7 +91,7 @@ describe('AdminUsersService.listUsers', () => {
       { id: 'u_beto', data: () => ({ ...ANA, name: 'Beto' }) },
     ]);
 
-    const result = await service.listUsers();
+    const result = await service.listUsers(SUPERADMIN);
 
     expect(result.map((row) => row.name)).toEqual(['Ana Pérez', 'Beto', 'Zoe']);
   });
@@ -74,9 +101,50 @@ describe('AdminUsersService.listUsers', () => {
       { id: 'u_min', data: () => ({ role: 'usuario', active: true }) },
     ]);
 
-    const result = await service.listUsers();
+    const result = await service.listUsers(SUPERADMIN);
 
     expect(result).toEqual([{ id: 'u_min', name: '', phone: '', role: 'usuario', active: true }]);
+  });
+
+  it('scopes a normal admin to their own session tenant (S4)', async () => {
+    const { service } = createService([
+      { id: 'u_ana', data: () => ({ ...ANA, tenantId: 'tenant-1' }) },
+      { id: 'u_leo', data: () => ({ ...ANA, name: 'Leo', tenantId: 'tenant-2' }) },
+      { id: 'u_orphan', data: () => ({ ...ANA, name: 'Orphan' }) },
+    ]);
+
+    const result = await service.listUsers(adminWith('tenant-1'));
+
+    expect(result.map((row) => row.id)).toEqual(['u_ana']);
+  });
+
+  it('ignores a spoofed ?tenantId from a normal admin (session tenant wins)', async () => {
+    const { service, where } = createService([
+      { id: 'u_ana', data: () => ({ ...ANA, tenantId: 'tenant-1' }) },
+    ]);
+
+    await service.listUsers(adminWith('tenant-1'), 'tenant-evil');
+
+    expect(where).toHaveBeenCalledWith('tenantId', '==', 'tenant-1');
+  });
+
+  it('throws 403 when a normal admin has no tenant scope', async () => {
+    const { service } = createService([{ id: 'u1', data: () => ANA }]);
+
+    await expect(service.listUsers(adminWith())).rejects.toMatchObject({
+      status: HttpStatus.FORBIDDEN,
+    });
+  });
+
+  it('lets a superadmin scope explicitly with ?tenantId= (S4)', async () => {
+    const { service } = createService([
+      { id: 'u_ana', data: () => ({ ...ANA, tenantId: 'tenant-2' }) },
+      { id: 'u_leo', data: () => ({ ...ANA, name: 'Leo', tenantId: 'tenant-1' }) },
+    ]);
+
+    const result = await service.listUsers(SUPERADMIN, 'tenant-2');
+
+    expect(result.map((row) => row.id)).toEqual(['u_ana']);
   });
 });
 
@@ -85,7 +153,7 @@ describe('AdminUsersService.updateUser', () => {
     const { service, doc, store } = createService([{ id: 'u1', data: () => ANA }]);
     const dto = { name: 'Ana Updated', phone: '+54 9 11 2345678' };
 
-    const result = await service.updateUser('u1', dto);
+    const result = await service.updateUser('u1', dto, SUPERADMIN);
 
     expect(doc).toHaveBeenCalledWith('u1');
     const docRef = doc.mock.results[0].value;
@@ -106,7 +174,7 @@ describe('AdminUsersService.updateUser', () => {
   it('keeps the current phone when the update omits it', async () => {
     const { service, doc, store } = createService([{ id: 'u1', data: () => ANA }]);
 
-    await service.updateUser('u1', { name: 'Ana Updated' });
+    await service.updateUser('u1', { name: 'Ana Updated' }, SUPERADMIN);
 
     const docRef = doc.mock.results[0].value;
     expect(docRef.update).toHaveBeenCalledWith({ name: 'Ana Updated' });
@@ -116,9 +184,40 @@ describe('AdminUsersService.updateUser', () => {
   it('throws 404 when the client user does not exist', async () => {
     const { service } = createService([]);
 
-    await expect(service.updateUser('missing', { name: 'X' })).rejects.toMatchObject({
+    await expect(
+      service.updateUser('missing', { name: 'X' }, SUPERADMIN),
+    ).rejects.toMatchObject({
       status: HttpStatus.NOT_FOUND,
     });
+  });
+
+  it('lets an admin update a user of their own tenant (S4)', async () => {
+    const { service, store } = createService([
+      { id: 'u1', data: () => ({ ...ANA, tenantId: 'tenant-1' }) },
+    ]);
+
+    await service.updateUser('u1', { name: 'Renamed' }, adminWith('tenant-1'));
+
+    expect(store.get('u1')?.name).toBe('Renamed');
+  });
+
+  it('throws 403 when the admin belongs to another tenant', async () => {
+    const { service, store } = createService([
+      { id: 'u1', data: () => ({ ...ANA, tenantId: 'tenant-2' }) },
+    ]);
+
+    await expect(
+      service.updateUser('u1', { name: 'Hacked' }, adminWith('tenant-1')),
+    ).rejects.toMatchObject({ status: HttpStatus.FORBIDDEN });
+    expect(store.get('u1')?.name).toBe('Ana Pérez');
+  });
+
+  it('throws 403 for a tenant-less legacy user (only superadmin manages them)', async () => {
+    const { service } = createService([{ id: 'u1', data: () => ANA }]);
+
+    await expect(
+      service.updateUser('u1', { name: 'X' }, adminWith('tenant-1')),
+    ).rejects.toMatchObject({ status: HttpStatus.FORBIDDEN });
   });
 });
 
@@ -126,7 +225,7 @@ describe('AdminUsersService.deleteUser', () => {
   it('deletes the client user doc', async () => {
     const { service, doc, store } = createService([{ id: 'u1', data: () => ANA }]);
 
-    await service.deleteUser('u1');
+    await service.deleteUser('u1', SUPERADMIN);
 
     expect(doc).toHaveBeenCalledWith('u1');
     const docRef = doc.mock.results[0].value;
@@ -137,8 +236,19 @@ describe('AdminUsersService.deleteUser', () => {
   it('throws 404 when the client user does not exist', async () => {
     const { service } = createService([]);
 
-    await expect(service.deleteUser('missing')).rejects.toMatchObject({
+    await expect(service.deleteUser('missing', SUPERADMIN)).rejects.toMatchObject({
       status: HttpStatus.NOT_FOUND,
     });
+  });
+
+  it('throws 403 when the admin belongs to another tenant and keeps the doc (S4)', async () => {
+    const { service, store } = createService([
+      { id: 'u1', data: () => ({ ...ANA, tenantId: 'tenant-2' }) },
+    ]);
+
+    await expect(service.deleteUser('u1', adminWith('tenant-1'))).rejects.toMatchObject({
+      status: HttpStatus.FORBIDDEN,
+    });
+    expect(store.has('u1')).toBe(true);
   });
 });

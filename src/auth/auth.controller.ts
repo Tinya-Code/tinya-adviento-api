@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Query,
   Req,
   UseFilters,
   UseGuards,
@@ -40,8 +41,16 @@ export class AuthController {
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(SessionAuthGuard, RolesGuard)
   @Roles('admin', 'superadmin')
-  register(@Body() dto: RegisterDto, @CurrentUser() user: SessionUser) {
-    return this.authService.register(dto.name, dto.phone);
+  register(
+    @Body() dto: RegisterDto,
+    @CurrentUser() user: SessionUser,
+    @Query('tenantId') tenantId?: string,
+  ) {
+    // Session tenant wins for a normal admin (a spoofed query is ignored);
+    // a superadmin may target a tenant explicitly (S1, S4).
+    const scopedTenantId =
+      user.role === 'superadmin' ? tenantId : user.tenantId;
+    return this.authService.register(dto.name, dto.phone, scopedTenantId);
   }
 
   @Post('login/phone')

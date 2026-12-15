@@ -154,4 +154,20 @@ describe('AuthService.register', () => {
     expect(setCalls).toHaveLength(1);
     expect(setCalls[0].data.phone).toBe('5491123456789');
   });
+
+  it('writes the registering tenant into the user doc (S1)', async () => {
+    const { service, setCalls } = createService(undefined);
+
+    await service.register('Cliente Test', '+5491111111111', 'tenant-1');
+
+    expect(setCalls[0].data.tenantId).toBe('tenant-1');
+  });
+
+  it('omits tenantId when the caller has no tenant scope', async () => {
+    const { service, setCalls } = createService(undefined);
+
+    await service.register('Cliente Test', '+5491111111111');
+
+    expect(setCalls[0].data).not.toHaveProperty('tenantId');
+  });
 });
