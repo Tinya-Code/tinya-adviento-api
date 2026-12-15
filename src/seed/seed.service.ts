@@ -93,7 +93,7 @@ export class SeedService implements OnModuleInit {
       // Sync sample days to subcollection for admin days endpoints
       const batch = db.batch();
       for (const [dayKey, dayContent] of Object.entries(
-        defaultCampaign.config.dias,
+        defaultCampaign.config?.dias ?? {},
       )) {
         batch.set(campaignRef.collection('days').doc(dayKey), dayContent);
       }

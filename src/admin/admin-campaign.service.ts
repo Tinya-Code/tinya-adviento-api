@@ -91,11 +91,11 @@ export class AdminCampaignService {
       calendario.fechaInicio.trim() !== ''
         ? calendario.fechaInicio
         : undefined;
-    if (!fechaInicio) {
+    if (!calendario || !fechaInicio) {
       return { updated: 0 };
     }
 
-    const defaultDeadline = campaignEndISO(campaign.config.calendario);
+    const defaultDeadline = campaignEndISO(calendario);
     if (typeof defaultDeadline !== 'string' || !defaultDeadline.trim()) {
       return { updated: 0 };
     }
@@ -106,7 +106,7 @@ export class AdminCampaignService {
     const daysSnap = await daysRef.get();
 
     const diasMap: Record<string, DayContent> = {
-      ...campaign.config.dias,
+      ...campaign.config?.dias,
     };
     let updatedCount = 0;
     const batch = db.batch();

@@ -95,11 +95,11 @@ function mergeObjects(
  * slim form cannot wipe the fixed keys the API template writes.
  */
 export function mergeCampaignUpdate(
-  stored: CampaignConfig,
+  stored: CampaignConfig | undefined,
   body: Record<string, unknown>,
 ): CampaignConfig {
   const merged = mergeObjects(
-    stored as unknown as Record<string, unknown>,
+    (stored ?? {}) as unknown as Record<string, unknown>,
     body,
   ) as unknown as CampaignConfig;
   const nextConfig = sanitizeCampaignConfig(merged);
@@ -107,7 +107,7 @@ export function mergeCampaignUpdate(
   // The GET strips canje.pin/secreto, so the form can never echo them
   // back: re-apply the stored secrets AFTER the sanitize (it would drop
   // them again) instead of losing them on every save.
-  const storedCanje = stored.canje;
+  const storedCanje = stored?.canje;
   if (storedCanje && (storedCanje.pin !== undefined || storedCanje.secreto !== undefined)) {
     nextConfig.canje = {
       ...(nextConfig.canje ?? {}),
