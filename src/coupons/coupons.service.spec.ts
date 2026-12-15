@@ -139,6 +139,54 @@ describe('CouponsService', () => {
     expect(txUpdate).not.toHaveBeenCalled();
   });
 
+  it('allows admin redemption with skipOwnerCheck when campaign matches', async () => {
+    const { firebaseService, txUpdate } = createMockFirebase({
+      code: 'EN-08-K3F9-7QX2M',
+      campaignId: 'c_1',
+      day: 8,
+      status: 'issued',
+      clientId: 'u_client',
+      validFrom: '2026-12-08',
+      validUntil: '2099-12-31',
+      titulo: 'Café',
+      beneficio: 'Gratis',
+      issuedAt: '2026-12-08T10:00:00Z',
+    });
+    const service = new CouponsService(firebaseService);
+
+    const result = await service.redeemCoupon('EN-08-K3F9-7QX2M', 'u_admin', {
+      skipOwnerCheck: true,
+      expectedCampaignId: 'c_1',
+    });
+    expect(result.status).toBe('redeemed');
+    expect(txUpdate).toHaveBeenCalledOnce();
+    expect(txUpdate.mock.calls[0][1].redeemedBy).toBe('u_admin');
+  });
+
+  it('throws 404 with expectedCampaignId when coupon belongs to another campaign', async () => {
+    const { firebaseService, txUpdate } = createMockFirebase({
+      code: 'EN-08-K3F9-7QX2M',
+      campaignId: 'c_other',
+      day: 8,
+      status: 'issued',
+      clientId: 'u_client',
+      validFrom: '2026-12-08',
+      validUntil: '2099-12-31',
+      titulo: 'Café',
+      beneficio: 'Gratis',
+      issuedAt: '2026-12-08T10:00:00Z',
+    });
+    const service = new CouponsService(firebaseService);
+
+    await expect(
+      service.redeemCoupon('EN-08-K3F9-7QX2M', 'u_admin', {
+        skipOwnerCheck: true,
+        expectedCampaignId: 'c_1',
+      }),
+    ).rejects.toThrow(NotFoundException);
+    expect(txUpdate).not.toHaveBeenCalled();
+  });
+
   it('reads a coupon by code for its owner', async () => {
     const { firebaseService } = createMockFirebase({
       code: 'EN-08-K3F9-7QX2M',

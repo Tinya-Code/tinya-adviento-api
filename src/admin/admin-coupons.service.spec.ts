@@ -172,7 +172,10 @@ describe('AdminCouponsService.updateCouponStatus', () => {
       TENANT_ID,
     );
     expect(couponsService.redeemCoupon).toHaveBeenCalledOnce();
-    expect(couponsService.redeemCoupon).toHaveBeenCalledWith(CODE, USER_ID);
+    expect(couponsService.redeemCoupon).toHaveBeenCalledWith(CODE, USER_ID, {
+      skipOwnerCheck: true,
+      expectedCampaignId: CAMPAIGN_ID,
+    });
     expect(result.status).toBe('redeemed');
     expect(result.redeemedAt).toBe(redeemedAt);
     expect(result.redeemedBy).toBe(USER_ID);
@@ -199,5 +202,33 @@ describe('AdminCouponsService.updateCouponStatus', () => {
     expect(update.redeemedAt).toBeNull();
     expect(update.redeemedBy).toBeNull();
     expect(result.status).toBe('issued');
+  });
+
+  it('redeemCoupon delegates to CouponsService with skipOwnerCheck and resolved campaignId', async () => {
+    const redeemedAt = '2026-12-12T08:00:00Z';
+    const { service, couponsService } = createService(
+      couponDoc({ status: 'issued' }),
+      (code, by) => ({
+        code,
+        campaignId: CAMPAIGN_ID,
+        day: 8,
+        status: 'redeemed',
+        validFrom: '2026-12-08',
+        validUntil: '2099-12-31',
+        titulo: 'Café',
+        beneficio: 'Gratis',
+        redeemedAt,
+        redeemedBy: by,
+      }),
+    );
+
+    const result = await service.redeemCoupon(sessionUser, CODE, TENANT_ID);
+
+    expect(couponsService.redeemCoupon).toHaveBeenCalledOnce();
+    expect(couponsService.redeemCoupon).toHaveBeenCalledWith(CODE, USER_ID, {
+      skipOwnerCheck: true,
+      expectedCampaignId: CAMPAIGN_ID,
+    });
+    expect(result.status).toBe('redeemed');
   });
 });

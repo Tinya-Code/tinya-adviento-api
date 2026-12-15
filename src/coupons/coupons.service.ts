@@ -11,6 +11,11 @@ import { isExpiredInLima, nowIsoUtc } from '../common/utils/date.util.js';
 import { FirebaseService } from '../firebase/firebase.service.js';
 import { isValidCouponCodeFormat, toPublicCoupon } from './coupon-code.util.js';
 
+export interface RedeemCouponOptions {
+  skipOwnerCheck?: boolean;
+  expectedCampaignId?: string;
+}
+
 @Injectable()
 export class CouponsService {
   constructor(private readonly firebaseService: FirebaseService) {}
@@ -56,7 +61,11 @@ export class CouponsService {
       .sort((a, b) => a.day - b.day);
   }
 
-  async redeemCoupon(code: string, redeemedBy: string): Promise<PublicCoupon> {
+  async redeemCoupon(
+    code: string,
+    redeemedBy: string,
+    options?: RedeemCouponOptions,
+  ): Promise<PublicCoupon> {
     if (!isValidCouponCodeFormat(code)) {
       throw new BadRequestException('Malformed coupon code');
     }
@@ -72,9 +81,17 @@ export class CouponsService {
 
       const data = snapshot.data() as CouponDocument;
 
-      // Ownership precedes every status check (S3): a non-owner learns
-      // nothing about the coupon's state.
-      if (data.clientId !== redeemedBy) {
+      if (
+        options?.expectedCampaignId &&
+        data.campaignId !== options.expectedCampaignId
+      ) {
+        throw new NotFoundException('Coupon not found');
+      }
+
+      // Ownership precedes every status check (S3): a non-owner client
+      // learns nothing about the coupon's state. Staff/admin redemptions
+      // bypass client ownership after tenant-campaign resolution.
+      if (!options?.skipOwnerCheck && data.clientId !== redeemedBy) {
         throw new ForbiddenException('Coupon does not belong to this client');
       }
 

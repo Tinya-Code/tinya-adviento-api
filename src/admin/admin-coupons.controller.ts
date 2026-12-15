@@ -22,7 +22,6 @@ import { SessionAuthGuard } from '../common/guards/session-auth/session-auth.gua
 import { RenewedTokenInterceptor } from '../common/interceptors/renewed-token/renewed-token.interceptor.js';
 import type { SessionUser } from '../common/types/auth.types.js';
 import { AdminCouponsService } from './admin-coupons.service.js';
-import { CouponsService } from '../coupons/coupons.service.js';
 import { UpdateCouponStatusDto } from './dto/update-coupon-status.dto.js';
 
 @Controller('admin/campaigns/current')
@@ -31,10 +30,7 @@ import { UpdateCouponStatusDto } from './dto/update-coupon-status.dto.js';
 @Roles('admin', 'superadmin')
 @UseInterceptors(RenewedTokenInterceptor)
 export class AdminCouponsController {
-  constructor(
-    private readonly couponsService: AdminCouponsService,
-    private readonly couponService: CouponsService,
-  ) {}
+  constructor(private readonly couponsService: AdminCouponsService) {}
 
   @Get('coupons')
   listCoupons(
@@ -86,8 +82,9 @@ export class AdminCouponsController {
   redeemCoupon(
     @CurrentUser() user: SessionUser,
     @Param('code') code: string,
+    @Query('tenantId') tenantId?: string,
   ) {
-    return this.couponService.redeemCoupon(code, user.id);
+    return this.couponsService.redeemCoupon(user, code, tenantId);
   }
 
   @Put('coupons/:key')

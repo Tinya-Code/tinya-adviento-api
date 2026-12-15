@@ -96,6 +96,23 @@ export class AdminCouponsService {
     return this.toAdminCoupon(data);
   }
 
+  async redeemCoupon(
+    user: SessionUser,
+    code: string,
+    requestedTenantId?: string,
+  ): Promise<PublicCoupon> {
+    const campaign = await resolveTenantCampaign(
+      this.firebaseService,
+      user,
+      requestedTenantId,
+    );
+
+    return this.couponsService.redeemCoupon(code, user.id, {
+      skipOwnerCheck: true,
+      expectedCampaignId: campaign.id,
+    });
+  }
+
   async updateCouponStatus(
     user: SessionUser,
     key: string,
@@ -127,7 +144,10 @@ export class AdminCouponsService {
 
     // Redeeming reuses the single redemption logic (409/410/404, redeemedAt/redeemedBy).
     if (status === 'redeemed') {
-      return this.couponsService.redeemCoupon(data.code, user.id);
+      return this.couponsService.redeemCoupon(data.code, user.id, {
+        skipOwnerCheck: true,
+        expectedCampaignId: campaign.id,
+      });
     }
 
     // Issued: plain status change, clearing redemption metadata.
