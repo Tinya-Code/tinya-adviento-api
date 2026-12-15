@@ -1,8 +1,8 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
+import { AdminProvisioningService } from '../auth/admin-provisioning.service.js';
 import { UserDocument } from '../auth/identity-resolution.service.js';
 import { hashPassword } from '../auth/password.util.js';
-import { buildDefaultCampaign } from '../campaigns/default-campaign.factory.js';
 import { AdminHttpException } from '../common/exceptions/admin-http.exception.js';
 import { UserRole } from '../common/types/auth.types.js';
 import { FirebaseService } from '../firebase/firebase.service.js';
@@ -28,7 +28,10 @@ export interface AdminUserResponse {
 
 @Injectable()
 export class SuperAdminsService {
-  constructor(private readonly firebaseService: FirebaseService) {}
+  constructor(
+    private readonly firebaseService: FirebaseService,
+    private readonly adminProvisioning: AdminProvisioningService,
+  ) {}
 
   private get usersCollection() {
     return this.firebaseService.firestore.collection('users');
@@ -73,61 +76,20 @@ export class SuperAdminsService {
     const generatedPassword = dto.password === undefined;
     const rawPassword = dto.password ?? randomBytes(16).toString('hex');
 
-    const authUser = await this.firebaseService.auth.createUser({
+    // Auth user + claims + document + default campaign + rollback all live in
+    // the shared provisioning service, so the API path and the seed cannot drift.
+    const { uid, userDoc } = await this.adminProvisioning.createAdmin({
       email: dto.email,
+      name: displayName,
+      role,
+      tenantId: dto.tenantId,
       password: rawPassword,
-      displayName,
     });
 
-    try {
-      await this.firebaseService.auth.setCustomUserClaims(authUser.uid, {
-        role,
-        tenantId: dto.tenantId,
-      });
-
-      const userDoc: UserDocument = {
-        email: dto.email,
-        name: displayName,
-        role,
-        tenantId: dto.tenantId,
-        active: true,
-        passwordHash: hashPassword(rawPassword),
-      };
-
-      await this.usersCollection.doc(authUser.uid).set(userDoc);
-
-      // Ensure the tenant has a default campaign if none exists yet
-      const db = this.firebaseService.firestore;
-      const existingCampaign = await db
-        .collection('campaigns')
-        .where('tenantId', '==', dto.tenantId)
-        .limit(1)
-        .get();
-
-      if (existingCampaign.empty) {
-        const tenantData = tenantSnap.data() as { name?: string } | undefined;
-        const defaultCampaign = buildDefaultCampaign({
-          tenantId: dto.tenantId,
-          tenantName: tenantData?.name ?? dto.tenantId,
-          status: 'draft',
-        });
-        await db
-          .collection('campaigns')
-          .doc(defaultCampaign.slug)
-          .set(defaultCampaign);
-      }
-
-      return {
-        ...this.toAdminUserResponse(authUser.uid, userDoc),
-        ...(generatedPassword ? { temporaryPassword: rawPassword } : {}),
-      };
-    } catch (error) {
-      // Compensating rollback: remove the Firebase Auth user if claims or Firestore write fails
-      await this.firebaseService.auth
-        .deleteUser(authUser.uid)
-        .catch(() => undefined);
-      throw error;
-    }
+    return {
+      ...this.toAdminUserResponse(uid, userDoc),
+      ...(generatedPassword ? { temporaryPassword: rawPassword } : {}),
+    };
   }
 
   async updateAdmin(

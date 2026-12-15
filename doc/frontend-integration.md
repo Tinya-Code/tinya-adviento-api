@@ -355,6 +355,9 @@ La API incluye un seed idempotente que crea en Firebase Auth y Firestore:
 2. **Campaña inicial activa (`status: "live"`)** (`campaigns/aviento`, configurable con `SEED_CAMPAIGN_SLUG`) con días de ejemplo (`1` mensaje y `2` cupón).
 3. **Primer `superadmin`** en Firebase Auth (con custom claims `{ role: "superadmin", tenantId }`) y en Firestore `users/{uid}` (con `passwordHash` para que funcione tanto `POST /auth/login` como `POST /auth/firebase`).
    - **Requiere `SEED_SUPERADMIN_PASSWORD`** en `.env`: el seed se niega a crear el superadmin con una contraseña por defecto (email configurable con `SEED_SUPERADMIN_EMAIL`).
+4. **Primer `admin`** en Firebase Auth (con custom claims `{ role: "admin", tenantId }`) y en Firestore `users/{uid}`, para poder probar el login de admin de punta a punta.
+   - **Requiere `SEED_ADMIN_PASSWORD`** en `.env`: misma negativa a una contraseña por defecto. Email configurable con `SEED_ADMIN_EMAIL` (por defecto `alejandroleonpedro7@gmail.com`) y nombre con `SEED_ADMIN_NAME`.
+   - Ambos usuarios pasan por el mismo servicio de provisioning (`AdminProvisioningService`), que reutiliza un usuario que ya exista, refresca los custom claims y solo escribe el documento `users/{uid}` si falta.
 
 ### Datos por defecto al crear Tenants y Admins
 - **`POST /super/tenants`**: crea el tenant y además crea automáticamente una **campaña por defecto en estado `draft`** para ese `tenantId`, de modo que `GET /admin/campaigns/current` nunca devuelva `404` al entrar por primera vez.

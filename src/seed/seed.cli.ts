@@ -13,7 +13,7 @@ async function bootstrapSeed() {
     const seedService = app.get(SeedService);
     const result = await seedService.runSeed();
     logger.log(
-      `Seed OK -> tenantId=${result.tenantId}, campaignSlug=${result.campaignSlug}, superadmin=${result.superadminEmail} (uid=${result.superadminUid})`,
+      `Seed OK -> tenantId=${result.tenantId}, campaignSlug=${result.campaignSlug}, superadmin=${result.superadminEmail} (uid=${result.superadminUid}), admin=${result.adminEmail} (uid=${result.adminUid})`,
     );
   } catch (error) {
     const code = (error as { code?: unknown })?.code;

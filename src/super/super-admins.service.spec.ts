@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FirebaseService } from '../firebase/firebase.service.js';
 import { verifyPassword } from '../auth/password.util.js';
+import { AdminProvisioningService } from '../auth/admin-provisioning.service.js';
 import { SuperAdminsService } from './super-admins.service.js';
 
 const EMAIL = 'admin@cafe.test';
@@ -72,7 +73,10 @@ function createService() {
   } as unknown as FirebaseService;
 
   return {
-    service: new SuperAdminsService(firebaseService),
+    service: new SuperAdminsService(
+      firebaseService,
+      new AdminProvisioningService(firebaseService),
+    ),
     set,
     createUser,
     setCustomUserClaims,

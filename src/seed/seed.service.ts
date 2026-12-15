@@ -1,16 +1,23 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { UserDocument } from '../auth/identity-resolution.service.js';
-import { hashPassword } from '../auth/password.util.js';
+import { AdminProvisioningService } from '../auth/admin-provisioning.service.js';
 import { buildDefaultCampaign } from '../campaigns/default-campaign.factory.js';
 import { nowIsoUtc } from '../common/utils/date.util.js';
 import { FirebaseService } from '../firebase/firebase.service.js';
+
+/**
+ * Admin seeded alongside the superadmin so a real admin login can be exercised
+ * end to end. Override with `SEED_ADMIN_EMAIL`.
+ */
+export const DEFAULT_SEED_ADMIN_EMAIL = 'alejandroleonpedro7@gmail.com';
 
 export interface SeedResult {
   tenantId: string;
   campaignSlug: string;
   superadminUid: string;
   superadminEmail: string;
+  adminUid: string;
+  adminEmail: string;
 }
 
 @Injectable()
@@ -20,6 +27,7 @@ export class SeedService implements OnModuleInit {
   constructor(
     private readonly firebaseService: FirebaseService,
     private readonly configService: ConfigService,
+    private readonly adminProvisioning: AdminProvisioningService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -37,7 +45,7 @@ export class SeedService implements OnModuleInit {
     try {
       const result = await this.runSeed();
       this.logger.log(
-        `Seed completed: tenant=${result.tenantId}, campaign=${result.campaignSlug}, superadmin=${result.superadminEmail}`,
+        `Seed completed: tenant=${result.tenantId}, campaign=${result.campaignSlug}, superadmin=${result.superadminEmail}, admin=${result.adminEmail}`,
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -63,6 +71,20 @@ export class SeedService implements OnModuleInit {
     }
     const name =
       this.configService.get<string>('SEED_SUPERADMIN_NAME') ?? 'Super Admin';
+
+    // Second admin, gated the same way: a default password would be a
+    // permanently guessable account on a live tenant.
+    const adminEmail =
+      this.configService.get<string>('SEED_ADMIN_EMAIL') ??
+      DEFAULT_SEED_ADMIN_EMAIL;
+    const adminPassword = this.configService.get<string>('SEED_ADMIN_PASSWORD');
+    if (!adminPassword) {
+      throw new Error(
+        'SEED_ADMIN_PASSWORD is not set: refusing to seed the admin with a default password. Set the variable before running the seed.',
+      );
+    }
+    const adminName =
+      this.configService.get<string>('SEED_ADMIN_NAME') ?? 'Admin';
 
     const db = this.firebaseService.firestore;
 
@@ -101,44 +123,30 @@ export class SeedService implements OnModuleInit {
     }
 
     // 3. Ensure superadmin exists in Firebase Auth + custom claims + users/{uid}
-    let uid: string;
-    try {
-      const existingAuthUser =
-        await this.firebaseService.auth.getUserByEmail(email);
-      uid = existingAuthUser.uid;
-    } catch {
-      const createdAuthUser = await this.firebaseService.auth.createUser({
-        email,
-        password,
-        displayName: name,
-      });
-      uid = createdAuthUser.uid;
-    }
-
-    await this.firebaseService.auth.setCustomUserClaims(uid, {
+    const superadmin = await this.adminProvisioning.ensureAdmin({
+      email,
+      name,
       role: 'superadmin',
       tenantId,
+      password,
     });
 
-    const userRef = db.collection('users').doc(uid);
-    const userSnap = await userRef.get();
-    if (!userSnap.exists) {
-      const userDoc: UserDocument = {
-        email,
-        name,
-        role: 'superadmin',
-        tenantId,
-        active: true,
-        passwordHash: hashPassword(password),
-      };
-      await userRef.set(userDoc);
-    }
+    // 4. Ensure the seeded admin exists, so a real admin login can be tested.
+    const admin = await this.adminProvisioning.ensureAdmin({
+      email: adminEmail,
+      name: adminName,
+      role: 'admin',
+      tenantId,
+      password: adminPassword,
+    });
 
     return {
       tenantId,
       campaignSlug,
-      superadminUid: uid,
+      superadminUid: superadmin.uid,
       superadminEmail: email,
+      adminUid: admin.uid,
+      adminEmail,
     };
   }
 }
