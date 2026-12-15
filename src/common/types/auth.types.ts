@@ -6,6 +6,8 @@ export interface SessionUser {
   name: string;
   role: UserRole;
   tenantId?: string;
+  /** Business name of the admin's tenant (S8): scope switcher label source. */
+  tenantName?: string;
 }
 
 export interface FirebaseCaller {

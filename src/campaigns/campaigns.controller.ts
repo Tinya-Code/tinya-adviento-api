@@ -39,6 +39,6 @@ export class CampaignsController {
     @Param('n') n: string,
     @CurrentUser() caller: SessionUser,
   ) {
-    return this.campaignsService.openDay(id, n, caller.id);
+    return this.campaignsService.openDay(id, n, caller);
   }
 }

@@ -75,7 +75,9 @@ describe('AdminUsersService.listUsers', () => {
   });
 
   it('maps client rows to id, name, phone, role and active', async () => {
-    const { service } = createService([{ id: 'u1', data: () => ANA }]);
+    const { service } = createService([
+      { id: 'u1', data: () => ({ ...ANA, tenantId: 'tenant-1' }) },
+    ]);
 
     const result = await service.listUsers(SUPERADMIN);
 
@@ -86,9 +88,9 @@ describe('AdminUsersService.listUsers', () => {
 
   it('sorts rows by name so the list is deterministic', async () => {
     const { service } = createService([
-      { id: 'u_zoe', data: () => ({ ...ANA, name: 'Zoe' }) },
-      { id: 'u_ana', data: () => ANA },
-      { id: 'u_beto', data: () => ({ ...ANA, name: 'Beto' }) },
+      { id: 'u_zoe', data: () => ({ ...ANA, name: 'Zoe', tenantId: 'tenant-1' }) },
+      { id: 'u_ana', data: () => ({ ...ANA, tenantId: 'tenant-1' }) },
+      { id: 'u_beto', data: () => ({ ...ANA, name: 'Beto', tenantId: 'tenant-1' }) },
     ]);
 
     const result = await service.listUsers(SUPERADMIN);
@@ -98,12 +100,23 @@ describe('AdminUsersService.listUsers', () => {
 
   it('defaults missing name and phone to an empty string', async () => {
     const { service } = createService([
-      { id: 'u_min', data: () => ({ role: 'usuario', active: true }) },
+      { id: 'u_min', data: () => ({ role: 'usuario', active: true, tenantId: 'tenant-1' }) },
     ]);
 
     const result = await service.listUsers(SUPERADMIN);
 
     expect(result).toEqual([{ id: 'u_min', name: '', phone: '', role: 'usuario', active: true }]);
+  });
+
+  it('excludes tenant-less legacy rows from the global list (S10)', async () => {
+    const { service } = createService([
+      { id: 'u_a', data: () => ({ ...ANA, tenantId: 'tenant-1' }) },
+      { id: 'u_old', data: () => ({ ...ANA, name: 'Legacy' }) },
+    ]);
+
+    const result = await service.listUsers(SUPERADMIN);
+
+    expect(result.map((row) => row.id)).toEqual(['u_a']);
   });
 
   it('scopes a normal admin to their own session tenant (S4)', async () => {

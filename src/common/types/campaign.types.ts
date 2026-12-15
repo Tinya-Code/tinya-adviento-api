@@ -35,7 +35,12 @@ export interface CampaignConfig {
   };
   /** Single palette/theme choice (was the removed `colores` group). Optional: legacy documents do not have it. */
   tema?: string;
-  calendario: {
+  /**
+   * Optional at the document level (S11d): raw Firestore documents may lack
+   * `calendario` (fixtures and legacy docs use `config: {}`), and every read
+   * path already defends with `?.` — the type must not claim otherwise.
+   */
+  calendario?: {
     totalDias: number;
     fechaInicio: string;
     /** 'fecha' unlocks by real date, 'todo' unlocks everything (admin L6). */
@@ -69,7 +74,8 @@ export interface CampaignConfig {
   };
   fechaSimulada?: unknown;
   modo?: unknown;
-  dias: Record<string, DayContent>;
+  /** Optional (S11d): legacy documents may ship a partial `config`. */
+  dias?: Record<string, DayContent>;
   [key: string]: unknown;
 }
 
@@ -77,8 +83,10 @@ export interface CampaignDocument {
   id: string;
   slug: string;
   status: CampaignStatus;
-  tenantId: string;
-  config: CampaignConfig;
+  /** Optional (S11d): legacy campaigns predate tenancy; reads defend with `?.`. */
+  tenantId?: string;
+  /** Optional (S11d): raw documents may lack `config`; reads defend with `?.`. */
+  config?: CampaignConfig;
   createdAt?: string;
 }
 
@@ -122,7 +130,12 @@ export interface PublicCoupon {
   redeemedAt?: string;
 }
 
-export function sanitizeCampaignConfig(config: CampaignConfig): CampaignConfig {
+/**
+ * Strips write-only/internal fields from a campaign config for public reads.
+ * S11d: a missing config (legacy document) normalizes to a safe empty shape —
+ * `calendario`/`dias` always present so consumers never see `undefined`.
+ */
+export function sanitizeCampaignConfig(config?: CampaignConfig): CampaignConfig {
   const {
     fechaSimulada: _fs,
     modo: _m,
@@ -131,7 +144,7 @@ export function sanitizeCampaignConfig(config: CampaignConfig): CampaignConfig {
     colores: _colores,
     canje,
     ...rest
-  } = config;
+  } = config ?? ({} as CampaignConfig);
   const sanitizedCanje = canje
     ? (() => {
         const { pin: _pin, secreto: _sec, ...canjeRest } = canje;
@@ -140,6 +153,8 @@ export function sanitizeCampaignConfig(config: CampaignConfig): CampaignConfig {
     : undefined;
 
   return {
+    calendario: { totalDias: 0, fechaInicio: '' },
+    dias: {},
     ...rest,
     ...(sanitizedCanje ? { canje: sanitizedCanje } : {}),
   } as CampaignConfig;

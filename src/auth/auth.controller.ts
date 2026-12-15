@@ -33,8 +33,9 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.CREATED)
-  login(@Body() dto: LoginDto) {
-    return this.authService.loginWithPassword(dto.email, dto.password);
+  async login(@Body() dto: LoginDto) {
+    const res = await this.authService.loginWithPassword(dto.email, dto.password);
+    return { ...res, user: await this.authService.enrichSessionUser(res.user) };
   }
 
   @Post('register')
@@ -55,14 +56,16 @@ export class AuthController {
 
   @Post('login/phone')
   @HttpCode(HttpStatus.OK)
-  loginByPhone(@Body() dto: LoginByPhoneDto) {
-    return this.authService.loginByPhone(dto.phone);
+  async loginByPhone(@Body() dto: LoginByPhoneDto) {
+    const res = await this.authService.loginByPhone(dto.phone);
+    return { ...res, user: await this.authService.enrichSessionUser(res.user) };
   }
 
   @Post('firebase')
   @HttpCode(HttpStatus.CREATED)
-  exchangeFirebase(@Body() dto: FirebaseExchangeDto) {
-    return this.authService.exchangeFirebaseToken(dto.idToken);
+  async exchangeFirebase(@Body() dto: FirebaseExchangeDto) {
+    const res = await this.authService.exchangeFirebaseToken(dto.idToken);
+    return { ...res, user: await this.authService.enrichSessionUser(res.user) };
   }
 
   @Post('logout')
@@ -78,7 +81,7 @@ export class AuthController {
 
   @Get('me')
   @UseGuards(SessionAuthGuard)
-  me(@CurrentUser() user: SessionUser) {
-    return { user };
+  async me(@CurrentUser() user: SessionUser) {
+    return { user: await this.authService.enrichSessionUser(user) };
   }
 }

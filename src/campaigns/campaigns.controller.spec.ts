@@ -77,7 +77,7 @@ describe('CampaignsController (auth contract)', () => {
     expect(campaignsService.openDay).not.toHaveBeenCalled();
   });
 
-  it('POST /campaigns/:id/days/:n/open accepts the API session token and passes its uid', async () => {
+  it('POST /campaigns/:id/days/:n/open accepts the API session token and passes its identity', async () => {
     sessionService.validateAndMaybeRenew.mockResolvedValue({
       session: { uid: 'u-9' },
       renewedToken: null,
@@ -94,6 +94,11 @@ describe('CampaignsController (auth contract)', () => {
       .set('Authorization', 'Bearer session-1')
       .expect(201);
 
-    expect(campaignsService.openDay).toHaveBeenCalledWith('c1', '3', 'u-9');
+    expect(campaignsService.openDay).toHaveBeenCalledWith('c1', '3', {
+      id: 'u-9',
+      email: 'ana@example.com',
+      name: 'Ana',
+      role: 'usuario',
+    });
   });
 });

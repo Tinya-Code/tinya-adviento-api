@@ -96,6 +96,24 @@ export class AuthService {
   }
 
   /**
+   * S8 — the scope switcher must show the business NAME, not the raw tenant
+   * id: admin sessions get `tenants/{tenantId}.name` attached for auth
+   * responses (`login`, `me`). Clients and superadmins pass through with no
+   * extra read; a missing tenant doc leaves the user unchanged.
+   */
+  async enrichSessionUser(user: SessionUser): Promise<SessionUser> {
+    if (user.role !== 'admin' || !user.tenantId) return user;
+    const snapshot = await this.firebaseService.firestore
+      .collection('tenants')
+      .doc(user.tenantId)
+      .get();
+    const name = snapshot.exists
+      ? (snapshot.data() as { name?: string }).name
+      : undefined;
+    return name ? { ...user, tenantName: name } : user;
+  }
+
+  /**
    * Normaliza un teléfono a dígitos únicamente, sin prefijo `+` ni
    * formato. Se usa tanto al guardar como al consultar para que el
    * login coincida con registros legacy que aún guardan `+`.

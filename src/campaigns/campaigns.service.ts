@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { SessionUser } from '../common/types/auth.types.js';
 import {
   CampaignDocument,
   CouponDocument,
@@ -71,7 +72,7 @@ export class CampaignsService {
   async openDay(
     campaignId: string,
     rawDay: string,
-    clientId: string,
+    caller: SessionUser,
   ): Promise<OpenDayResponse> {
     const day = Number(rawDay);
     if (!Number.isInteger(day) || day < 1) {
@@ -83,6 +84,18 @@ export class CampaignsService {
       throw new NotFoundException('Campaign not found');
     }
 
+    // S11a: caller-tenant vs campaign-tenant — a cross-tenant campaign is
+    // invisible (404, no existence leak). Legacy sessions without tenant and
+    // superadmins are not blocked; campaigns without tenantId are legacy too.
+    if (
+      caller.role !== 'superadmin' &&
+      caller.tenantId &&
+      campaignDoc.tenantId &&
+      caller.tenantId !== campaignDoc.tenantId
+    ) {
+      throw new NotFoundException('Campaign not found');
+    }
+
     const totalDias = campaignDoc.config?.calendario?.totalDias ?? 0;
     if (day > totalDias) {
       throw new BadRequestException('Invalid day');
@@ -90,7 +103,7 @@ export class CampaignsService {
 
     const db = this.firebaseService.firestore;
     const campaignRef = db.collection('campaigns').doc(campaignDoc.slug);
-    const opensRef = campaignRef.collection('opens').doc(clientId);
+    const opensRef = campaignRef.collection('opens').doc(caller.id);
     const daySubDocRef = campaignRef.collection('days').doc(String(day));
     const couponsRef = db.collection('coupons');
 
@@ -114,7 +127,7 @@ export class CampaignsService {
         const existingCouponQuery = couponsRef
           .where('campaignId', '==', campaignDoc.id)
           .where('day', '==', day)
-          .where('clientId', '==', clientId)
+          .where('clientId', '==', caller.id)
           .limit(1);
 
         const existingCouponSnap = await tx.get(existingCouponQuery);
@@ -128,12 +141,16 @@ export class CampaignsService {
             campaignDoc.config?.negocio?.prefijo,
             day,
           );
-          const fechaInicio = campaignDoc.config.calendario.fechaInicio;
+          const calendario = campaignDoc.config?.calendario;
+          const fechaInicio = calendario?.fechaInicio;
+          // S11d fail-loud: a coupon day without a campaign start date can
+          // not compute validFrom — 400 (misconfigured campaign), never a 500.
+          if (typeof fechaInicio !== 'string' || fechaInicio.trim() === '') {
+            throw new BadRequestException('Campaign has no start date');
+          }
           const validFrom = addDaysToIsoDate(fechaInicio, day - 1);
-          const calendario = campaignDoc.config.calendario;
           const defaultValidUntil =
-            typeof calendario.fechaInicio === 'string' &&
-            calendario.fechaInicio.trim() !== ''
+            calendario && typeof calendario.fechaInicio === 'string' && calendario.fechaInicio.trim() !== ''
               ? campaignEndISO(calendario)
               : undefined;
           const rawValidUntil = dayContent.vence || defaultValidUntil;
@@ -148,7 +165,7 @@ export class CampaignsService {
             ...(campaignDoc.tenantId ? { tenantId: campaignDoc.tenantId } : {}),
             day,
             status: 'issued',
-            clientId,
+            clientId: caller.id,
             validFrom,
             ...(validUntil ? { validUntil } : {}),
             titulo: dayContent.titulo ?? '',

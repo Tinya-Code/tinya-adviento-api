@@ -145,6 +145,78 @@ describe('AuthService.loginByPhone', () => {
   });
 });
 
+describe('AuthService.enrichSessionUser (S8)', () => {
+  const ADMIN = {
+    id: 'a1',
+    email: 'a@x.com',
+    name: 'Admin',
+    role: 'admin' as const,
+    tenantId: 't1',
+  };
+
+  function createEnrichService(collectionImpl: (name: string) => unknown) {
+    const collection = vi.fn(collectionImpl);
+    const service = new AuthService(
+      { firestore: { collection } } as any,
+      {} as any,
+      {} as any,
+      { get: vi.fn(() => undefined) } as any,
+    );
+    return { service, collection };
+  }
+
+  function tenantsReturning(data: Record<string, unknown> | undefined) {
+    return (name: string) =>
+      name === 'tenants'
+        ? { doc: vi.fn(() => ({ get: async () => ({ exists: Boolean(data), data: () => data }) })) }
+        : {};
+  }
+
+  it('attaches the business name for an admin session', async () => {
+    const { service } = createEnrichService(tenantsReturning({ name: 'Café Sol' }));
+
+    const out = await service.enrichSessionUser(ADMIN);
+
+    expect(out.tenantName).toBe('Café Sol');
+  });
+
+  it('does not read tenants for a client session', async () => {
+    const { service, collection } = createEnrichService(tenantsReturning({ name: 'Café Sol' }));
+
+    const out = await service.enrichSessionUser({
+      ...ADMIN,
+      id: 'u1',
+      role: 'usuario',
+    });
+
+    expect(out.tenantName).toBeUndefined();
+    expect(collection).not.toHaveBeenCalled();
+  });
+
+  it('does not read tenants for a superadmin without tenant', async () => {
+    const { service, collection } = createEnrichService(tenantsReturning({ name: 'Café Sol' }));
+
+    const out = await service.enrichSessionUser({
+      ...ADMIN,
+      id: 's1',
+      role: 'superadmin',
+      tenantId: undefined,
+    });
+
+    expect(out.tenantName).toBeUndefined();
+    expect(collection).not.toHaveBeenCalled();
+  });
+
+  it('leaves the user unchanged when the tenant document is missing', async () => {
+    const { service } = createEnrichService(tenantsReturning(undefined));
+
+    const out = await service.enrichSessionUser(ADMIN);
+
+    expect(out).toEqual(ADMIN);
+    expect(out.tenantName).toBeUndefined();
+  });
+});
+
 describe('AuthService.register', () => {
   it('stores the phone as digits only', async () => {
     const { service, setCalls } = createService(undefined);

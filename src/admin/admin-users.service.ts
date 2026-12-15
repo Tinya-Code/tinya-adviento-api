@@ -76,6 +76,9 @@ export class AdminUsersService {
     ).get();
 
     return snap.docs
+      // S10: tenant-less legacy rows are not tenant data — they stay out of
+      // the global list (the owner deletes the rows themselves, S2).
+      .filter((doc) => tenantScope || Boolean((doc.data() as UserDocument).tenantId))
       .map((doc) => this.toClientUser(doc.id, doc.data() as UserDocument))
       .sort((a, b) => a.name.localeCompare(b.name));
   }

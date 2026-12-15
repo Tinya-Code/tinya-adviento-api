@@ -5,29 +5,44 @@ import type { FirebaseService } from '../firebase/firebase.service.js';
 
 interface FirestoreMock {
   collection: ReturnType<typeof vi.fn>;
+  runTransaction: ReturnType<typeof vi.fn>;
 }
 
-function makeService(): {
+const FULL_CONFIG = {
+  calendario: { totalDias: 24, fechaInicio: '2026-12-01' },
+  dias: {},
+};
+
+function makeService(data?: Record<string, unknown>): {
   service: CampaignsService;
   firestore: FirestoreMock;
   campaignDoc: { get: ReturnType<typeof vi.fn>; collection: ReturnType<typeof vi.fn> };
+  tx: { get: ReturnType<typeof vi.fn>; set: ReturnType<typeof vi.fn> };
 } {
+  const campaignData = data ?? { id: 'c1', slug: 'aviento', status: 'live', config: {} };
   const campaignDoc = {
     get: vi.fn().mockResolvedValue({
       exists: true,
-      data: () => ({ id: 'c1', slug: 'aviento', status: 'live', config: {} }),
+      data: () => campaignData,
     }),
-    collection: vi.fn(),
+    collection: vi.fn().mockReturnValue({
+      doc: vi.fn().mockReturnValue({ get: vi.fn() }),
+    }),
   };
   const campaignsCollection = {
     doc: vi.fn().mockReturnValue(campaignDoc),
     where: vi.fn(),
   };
+  const tx = {
+    get: vi.fn().mockResolvedValue({ exists: false, data: () => undefined }),
+    set: vi.fn(),
+  };
   const firestore: FirestoreMock = {
     collection: vi.fn().mockReturnValue(campaignsCollection),
+    runTransaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
   };
   const service = new CampaignsService({ firestore } as unknown as FirebaseService);
-  return { service, firestore, campaignDoc };
+  return { service, firestore, campaignDoc, tx };
 }
 
 describe('CampaignsService.getPublicCampaignBySlug (public route)', () => {
@@ -59,5 +74,97 @@ describe('CampaignsService.getPublicCampaignBySlug (public route)', () => {
 
     expect(result.openedDays).toEqual([2, 5]);
     expect(campaignDoc.collection).toHaveBeenCalledWith('opens');
+  });
+});
+
+/** Caller shape of `openDay` (S11a): identity + optional tenant binding. */
+function client(tenantId?: string, role: 'usuario' | 'superadmin' = 'usuario') {
+  return {
+    id: 'u1',
+    email: '',
+    name: 'Cliente',
+    role,
+    ...(tenantId ? { tenantId } : {}),
+  };
+}
+
+describe('CampaignsService.openDay tenant gate (S11a)', () => {
+  const TENANTED = {
+    id: 'c1',
+    slug: 'aviento',
+    status: 'live',
+    tenantId: 'tenant-1',
+    config: FULL_CONFIG,
+  };
+
+  it('hides a campaign of another tenant with 404 (no existence leak)', async () => {
+    const { service, firestore } = makeService({ ...TENANTED, tenantId: 'tenant-2' });
+
+    await expect(
+      service.openDay('c1', '3', client('tenant-1')),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(firestore.runTransaction).not.toHaveBeenCalled();
+  });
+
+  it('opens a day for a caller of the same tenant', async () => {
+    const { service } = makeService(TENANTED);
+
+    const result = await service.openDay('c1', '3', client('tenant-1'));
+
+    expect(result.openedDays).toEqual([3]);
+  });
+
+  it('allows a caller without tenant (legacy transitional)', async () => {
+    const { service } = makeService(TENANTED);
+
+    const result = await service.openDay('c1', '3', client());
+
+    expect(result.openedDays).toEqual([3]);
+  });
+
+  it('allows a campaign without tenantId (legacy campaign)', async () => {
+    const { tenantId: _omit, ...legacy } = TENANTED;
+    const { service } = makeService(legacy);
+
+    const result = await service.openDay('c1', '3', client('tenant-1'));
+
+    expect(result.openedDays).toEqual([3]);
+  });
+
+  it('lets a superadmin open regardless of tenant', async () => {
+    const { service } = makeService({ ...TENANTED, tenantId: 'tenant-2' });
+
+    const result = await service.openDay('c1', '3', client(undefined, 'superadmin'));
+
+    expect(result.openedDays).toEqual([3]);
+  });
+});
+
+describe('CampaignsService missing config (S11d)', () => {
+  it('serves a safe default config when the document has none', async () => {
+    const { service } = makeService({
+      id: 'c1',
+      slug: 'aviento',
+      status: 'live',
+      tenantId: 'tenant-1',
+    });
+
+    const result = await service.getPublicCampaignBySlug('aviento');
+
+    expect(result.config.calendario.totalDias).toBe(0);
+    expect(result.config.dias).toEqual({});
+  });
+
+  it('rejects openDay with 400 (not 500) when the document has no config', async () => {
+    const { service } = makeService({
+      id: 'c1',
+      slug: 'aviento',
+      status: 'live',
+      tenantId: 'tenant-1',
+    });
+
+    await expect(
+      service.openDay('c1', '3', client('tenant-1')),
+    ).rejects.toMatchObject({ status: 400 });
   });
 });

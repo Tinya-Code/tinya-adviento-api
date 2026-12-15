@@ -9,6 +9,11 @@ function createController(loginByPhoneImpl?: (phone: string) => unknown) {
       return { token: 'session-token', user: { id: 'u_c', role: 'usuario' as const } };
     }),
     register: vi.fn(async () => ({ id: 'u_new', role: 'usuario' as const })),
+    loginWithPassword: vi.fn(async () => ({
+      token: 'tok',
+      user: { id: 'a1', email: 'a@x.com', name: 'Admin', role: 'admin' as const, tenantId: 't1' },
+    })),
+    enrichSessionUser: vi.fn(async (user: Record<string, unknown>) => user),
   };
   return { controller: new AuthController(authService as any), authService };
 }
@@ -79,5 +84,51 @@ describe('AuthController.register', () => {
     });
 
     expect(authService.register).toHaveBeenCalledWith('Pedro', '924932128', undefined);
+  });
+});
+
+describe('AuthController.enrichment wiring (S8)', () => {
+  const adminUser = {
+    id: 'a1',
+    email: 'a@x.com',
+    name: 'Admin',
+    role: 'admin' as const,
+    tenantId: 't1',
+  };
+
+  it('me() enriches the session user before responding', async () => {
+    const { controller, authService } = createController();
+    authService.enrichSessionUser.mockResolvedValue({
+      ...adminUser,
+      tenantName: 'Café Sol',
+    });
+
+    const result = await controller.me(adminUser);
+
+    expect(authService.enrichSessionUser).toHaveBeenCalledWith(adminUser);
+    expect(result).toEqual({ user: { ...adminUser, tenantName: 'Café Sol' } });
+  });
+
+  it('login() passes the session user through enrichment', async () => {
+    const { controller, authService } = createController();
+    authService.enrichSessionUser.mockResolvedValue({
+      ...adminUser,
+      tenantName: 'Café Sol',
+    });
+
+    const result = await controller.login({ email: 'a@x.com', password: 'x' } as any);
+
+    expect(authService.enrichSessionUser).toHaveBeenCalledWith(adminUser);
+    expect(result.user).toMatchObject({ tenantName: 'Café Sol' });
+  });
+
+  it('loginByPhone() passes the session user through enrichment', async () => {
+    const { controller, authService } = createController();
+    authService.enrichSessionUser.mockResolvedValue({ tenantName: 'no-op' });
+
+    const result = await controller.loginByPhone({ phone: '924932128' } as any);
+
+    expect(authService.enrichSessionUser).toHaveBeenCalledOnce();
+    expect(result.user).toMatchObject({ tenantName: 'no-op' });
   });
 });
