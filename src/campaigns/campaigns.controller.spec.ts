@@ -66,7 +66,48 @@ describe('CampaignsController (auth contract)', () => {
       .get('/public/campaigns/aviento')
       .expect(200);
 
-    expect(campaignsService.getPublicCampaignBySlug).toHaveBeenCalledWith('aviento');
+    // S11b: anonymous passes no client id → `openedDays: []`.
+    expect(campaignsService.getPublicCampaignBySlug).toHaveBeenCalledWith(
+      'aviento',
+      undefined,
+    );
+  });
+
+  it('GET /public/campaigns/:slug passes the session client id when a valid token is sent', async () => {
+    sessionService.validateAndMaybeRenew.mockResolvedValue({
+      session: { uid: 'u-9' },
+      renewedToken: null,
+    });
+    identityService.resolveByUid.mockResolvedValue({
+      id: 'u-9',
+      email: 'ana@example.com',
+      name: 'Ana',
+      role: 'usuario',
+    });
+
+    await request(app.getHttpServer())
+      .get('/public/campaigns/aviento')
+      .set('Authorization', 'Bearer session-1')
+      .expect(200);
+
+    expect(campaignsService.getPublicCampaignBySlug).toHaveBeenCalledWith(
+      'aviento',
+      'u-9',
+    );
+  });
+
+  it('GET /public/campaigns/:slug stays anonymous (200, no 401) with an invalid token', async () => {
+    sessionService.validateAndMaybeRenew.mockResolvedValue(null);
+
+    await request(app.getHttpServer())
+      .get('/public/campaigns/aviento')
+      .set('Authorization', 'Bearer stale')
+      .expect(200);
+
+    expect(campaignsService.getPublicCampaignBySlug).toHaveBeenCalledWith(
+      'aviento',
+      undefined,
+    );
   });
 
   it('POST /campaigns/:id/days/:n/open responds 401 without a token', async () => {
