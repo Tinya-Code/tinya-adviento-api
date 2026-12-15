@@ -28,4 +28,15 @@ async function bootstrapSeed() {
   }
 }
 
-await bootstrapSeed();
+try {
+  await bootstrapSeed();
+} catch (error) {
+  // A failure here has to be visible in the terminal and reflected in the
+  // exit code: a swallowed rejection looks exactly like "the seed ran and
+  // did nothing". Do not rely on the top-level await alone — anything that
+  // installs an uncaughtException listener (a dev-time instrumentation, for
+  // instance) can turn this into a silent success.
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(`Seed FAILED: ${message}`);
+  process.exitCode = 1;
+}
