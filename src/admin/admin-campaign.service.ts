@@ -2,10 +2,13 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { AdminHttpException } from '../common/exceptions/admin-http.exception.js';
 import { SessionUser } from '../common/types/auth.types.js';
 import {
+  CALENDAR_PRESETS,
+  CalendarPresetId,
   CampaignConfig,
   CampaignDocument,
   CampaignStatus,
   DayContent,
+  inferCalendarPreset,
   sanitizeCampaignConfig,
 } from '../common/types/campaign.types.js';
 import { FirebaseService } from '../firebase/firebase.service.js';
@@ -34,10 +37,17 @@ export class AdminCampaignService {
       user,
       requestedTenantId,
     );
+    const sanitized = sanitizeCampaignConfig(campaign.config);
     return {
       ...campaign,
       config: {
-        ...sanitizeCampaignConfig(campaign.config),
+        ...sanitized,
+        calendario: {
+          totalDias: sanitized.calendario?.totalDias ?? 0,
+          fechaInicio: sanitized.calendario?.fechaInicio ?? '',
+          ...sanitized.calendario,
+          preset: inferCalendarPreset(sanitized.calendario),
+        },
         status: campaign.status,
       },
     };
@@ -73,6 +83,47 @@ export class AdminCampaignService {
     }
 
     const nextConfig = mergeCampaignUpdate(campaign.config, candidateConfig);
+    const incomingCalendario = candidateConfig['calendario'] as
+      | { preset?: string }
+      | undefined;
+    if (incomingCalendario?.preset !== undefined) {
+      const presetKey = incomingCalendario.preset;
+      if (!(presetKey in CALENDAR_PRESETS)) {
+        throw new AdminHttpException({
+          status: HttpStatus.BAD_REQUEST,
+          message: 'Invalid calendar preset.',
+        });
+      }
+      const presetSpec = CALENDAR_PRESETS[presetKey as CalendarPresetId];
+      nextConfig.calendario = {
+        ...nextConfig.calendario,
+        totalDias: presetSpec.totalDias,
+        fechaInicio: presetSpec.fechaInicio,
+        preset: presetKey,
+      };
+    }
+
+    const totalDias = nextConfig.calendario?.totalDias ?? 0;
+    const diasMap: Record<string, DayContent> = { ...(nextConfig.dias ?? {}) };
+    const missingDays: DayContent[] = [];
+    for (let day = 1; day <= totalDias; day += 1) {
+      const key = String(day);
+      if (!diasMap[key]) {
+        const placeholder: DayContent = {
+          day,
+          tipo: 'mensaje',
+          icono: '🎁',
+          titulo: `Sorpresa del día ${day}`,
+          texto: 'Configura la sorpresa de este día desde el panel.',
+        };
+        diasMap[key] = placeholder;
+        missingDays.push(placeholder);
+      }
+    }
+    if (missingDays.length > 0) {
+      nextConfig.dias = diasMap;
+    }
+
     const nextStatus: CampaignStatus = rawStatus ?? campaign.status;
 
     const updated: CampaignDocument = {
@@ -80,17 +131,42 @@ export class AdminCampaignService {
       status: nextStatus,
       config: {
         ...nextConfig,
+        calendario: {
+          totalDias: nextConfig.calendario?.totalDias ?? 0,
+          fechaInicio: nextConfig.calendario?.fechaInicio ?? '',
+          ...nextConfig.calendario,
+          preset: inferCalendarPreset(nextConfig.calendario),
+        },
         status: nextStatus,
       },
     };
 
-    await this.firebaseService.firestore
+    const campaignRef = this.firebaseService.firestore
       .collection('campaigns')
-      .doc(campaign.slug)
-      .update({
-        status: nextStatus,
-        config: nextConfig,
-      });
+      .doc(campaign.slug);
+    await campaignRef.update({
+      status: nextStatus,
+      config: nextConfig,
+    });
+
+    if (missingDays.length > 0) {
+      const daysRef = campaignRef.collection('days');
+      const existingSnap = await daysRef.get();
+      if (!existingSnap.empty) {
+        const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+        const batch = this.firebaseService.firestore.batch();
+        let added = 0;
+        for (const day of missingDays) {
+          if (!existingIds.has(String(day.day))) {
+            batch.set(daysRef.doc(String(day.day)), day);
+            added += 1;
+          }
+        }
+        if (added > 0) {
+          await batch.commit();
+        }
+      }
+    }
 
     return updated;
   }

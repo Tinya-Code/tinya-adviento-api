@@ -31,7 +31,9 @@ export class AdminDaysService {
       ? snap.docs.map((d) => d.data() as DayContent)
       : Object.values(campaign.config?.dias ?? {});
 
-    return days.sort((a, b) => a.day - b.day);
+    const totalDias = campaign.config?.calendario?.totalDias ?? 0;
+    const visible = totalDias > 0 ? days.filter((d) => d.day <= totalDias) : days;
+    return visible.sort((a, b) => a.day - b.day);
   }
 
   async getDay(

@@ -1,5 +1,37 @@
 export type CampaignStatus = 'draft' | 'live' | 'paused';
 
+export type CalendarPresetId = '7-navidad' | '12-navidad' | '14-reyes' | '20-reyes';
+
+export const CALENDAR_PRESETS: Record<
+  CalendarPresetId,
+  { totalDias: number; fechaInicio: string }
+> = {
+  '7-navidad': { totalDias: 7, fechaInicio: '2026-12-18' },
+  '12-navidad': { totalDias: 12, fechaInicio: '2026-12-13' },
+  '14-reyes': { totalDias: 14, fechaInicio: '2026-12-24' },
+  '20-reyes': { totalDias: 20, fechaInicio: '2026-12-18' },
+};
+
+/** Infers the active duration preset from stored `preset` or `(totalDias, fechaInicio)`. */
+export function inferCalendarPreset(calendario?: {
+  preset?: string;
+  totalDias?: number;
+  fechaInicio?: string;
+}): CalendarPresetId {
+  if (calendario?.preset && calendario.preset in CALENDAR_PRESETS) {
+    return calendario.preset as CalendarPresetId;
+  }
+  for (const [id, spec] of Object.entries(CALENDAR_PRESETS)) {
+    if (
+      calendario?.totalDias === spec.totalDias &&
+      calendario?.fechaInicio === spec.fechaInicio
+    ) {
+      return id as CalendarPresetId;
+    }
+  }
+  return '12-navidad';
+}
+
 export type DayType = 'cupon' | 'mensaje' | 'enlace' | 'video' | (string & {});
 
 /** Embed provider for a `tipo: 'video'` day (S4). */
@@ -43,6 +75,7 @@ export interface CampaignConfig {
   calendario?: {
     totalDias: number;
     fechaInicio: string;
+    preset?: CalendarPresetId | string;
     /** 'fecha' unlocks by real date, 'todo' unlocks everything (admin L6). */
     unlockMode?: 'fecha' | 'todo';
     [key: string]: unknown;
