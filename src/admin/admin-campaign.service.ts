@@ -36,7 +36,10 @@ export class AdminCampaignService {
     );
     return {
       ...campaign,
-      config: sanitizeCampaignConfig(campaign.config),
+      config: {
+        ...sanitizeCampaignConfig(campaign.config),
+        status: campaign.status,
+      },
     };
   }
 
@@ -52,16 +55,33 @@ export class AdminCampaignService {
     );
 
     // Support either { config: { ... }, status? } or a direct CampaignConfig body
-    const candidateConfig = (body.config ?? body) as Record<string, unknown>;
-    this.assertNoForbiddenFields(candidateConfig);
+    const rawCandidate = (body.config ?? body) as Record<string, unknown>;
+    this.assertNoForbiddenFields(rawCandidate);
+
+    const { status: bodyConfigStatus, ...candidateConfig } = rawCandidate;
+    const rawStatus = body.status ?? bodyConfigStatus;
+    if (
+      rawStatus !== undefined &&
+      rawStatus !== 'draft' &&
+      rawStatus !== 'live' &&
+      rawStatus !== 'paused'
+    ) {
+      throw new AdminHttpException({
+        status: HttpStatus.BAD_REQUEST,
+        message: 'Invalid campaign status. Expected draft, live, or paused.',
+      });
+    }
 
     const nextConfig = mergeCampaignUpdate(campaign.config, candidateConfig);
-    const nextStatus = body.status ?? campaign.status;
+    const nextStatus: CampaignStatus = rawStatus ?? campaign.status;
 
     const updated: CampaignDocument = {
       ...campaign,
       status: nextStatus,
-      config: nextConfig,
+      config: {
+        ...nextConfig,
+        status: nextStatus,
+      },
     };
 
     await this.firebaseService.firestore
