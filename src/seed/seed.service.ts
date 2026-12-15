@@ -1,9 +1,8 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AdminProvisioningService } from '../auth/admin-provisioning.service.js';
-import { buildDefaultCampaign } from '../campaigns/default-campaign.factory.js';
-import { nowIsoUtc } from '../common/utils/date.util.js';
 import { FirebaseService } from '../firebase/firebase.service.js';
+import { SuperTenantsService } from '../super/super-tenants.service.js';
 
 /**
  * Admin seeded alongside the superadmin so a real admin login can be exercised
@@ -28,6 +27,7 @@ export class SeedService implements OnModuleInit {
     private readonly firebaseService: FirebaseService,
     private readonly configService: ConfigService,
     private readonly adminProvisioning: AdminProvisioningService,
+    private readonly tenantsService: SuperTenantsService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -88,41 +88,20 @@ export class SeedService implements OnModuleInit {
 
     const db = this.firebaseService.firestore;
 
-    // 1. Ensure default tenant exists
-    const tenantRef = db.collection('tenants').doc(tenantId);
-    const tenantSnap = await tenantRef.get();
+    // 1. Ensure the default tenant exists. Creation goes through the same
+    //    service `POST /super/tenants` uses, so the seed and the API leave
+    //    Firestore in the same shape: a `draft` campaign carrying the 12-day
+    //    template in `config.dias`, with no hand-written `days` subcollection
+    //    (the days endpoints fall back to `config.dias` when it is empty).
+    const tenantSnap = await db.collection('tenants').doc(tenantId).get();
     if (!tenantSnap.exists) {
-      await tenantRef.set({
-        id: tenantId,
-        name: tenantName,
-        status: 'active',
-        createdAt: nowIsoUtc(),
-      });
+      await this.tenantsService.createTenant(
+        { name: tenantName, status: 'active' },
+        { id: tenantId, campaignSlug },
+      );
     }
 
-    // 2. Ensure default live campaign exists
-    const campaignRef = db.collection('campaigns').doc(campaignSlug);
-    const campaignSnap = await campaignRef.get();
-    if (!campaignSnap.exists) {
-      const defaultCampaign = buildDefaultCampaign({
-        tenantId,
-        tenantName,
-        slug: campaignSlug,
-        status: 'live',
-      });
-      await campaignRef.set(defaultCampaign);
-
-      // Sync sample days to subcollection for admin days endpoints
-      const batch = db.batch();
-      for (const [dayKey, dayContent] of Object.entries(
-        defaultCampaign.config?.dias ?? {},
-      )) {
-        batch.set(campaignRef.collection('days').doc(dayKey), dayContent);
-      }
-      await batch.commit();
-    }
-
-    // 3. Ensure superadmin exists in Firebase Auth + custom claims + users/{uid}
+    // 2. Ensure superadmin exists in Firebase Auth + custom claims + users/{uid}
     const superadmin = await this.adminProvisioning.ensureAdmin({
       email,
       name,
@@ -131,7 +110,7 @@ export class SeedService implements OnModuleInit {
       password,
     });
 
-    // 4. Ensure the seeded admin exists, so a real admin login can be tested.
+    // 3. Ensure the seeded admin exists, so a real admin login can be tested.
     const admin = await this.adminProvisioning.ensureAdmin({
       email: adminEmail,
       name: adminName,

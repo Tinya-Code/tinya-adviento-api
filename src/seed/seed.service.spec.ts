@@ -2,6 +2,7 @@ import type { ConfigService } from '@nestjs/config';
 import { describe, expect, it, vi } from 'vitest';
 import type { FirebaseService } from '../firebase/firebase.service.js';
 import type { AdminProvisioningService } from '../auth/admin-provisioning.service.js';
+import type { SuperTenantsService } from '../super/super-tenants.service.js';
 import { SeedService } from './seed.service.js';
 
 const ADMIN_EMAIL = 'alejandroleonpedro7@gmail.com';
@@ -31,8 +32,17 @@ function createSeed(superadminPassword?: string, adminPassword?: string) {
     ensureAdmin: vi.fn(),
   } as unknown as AdminProvisioningService;
 
+  const tenantsService = {
+    createTenant: vi.fn(),
+  } as unknown as SuperTenantsService;
+
   return {
-    service: new SeedService(firebaseService, configService, provisioning),
+    service: new SeedService(
+      firebaseService,
+      configService,
+      provisioning,
+      tenantsService,
+    ),
     collection,
     provisioning,
   };
@@ -81,10 +91,18 @@ function createSeedWithExistingTenant(
   } as unknown as ConfigService;
 
   const provisioning = { ensureAdmin } as unknown as AdminProvisioningService;
+  const createTenant = vi.fn();
+  const tenantsService = { createTenant } as unknown as SuperTenantsService;
 
   return {
-    service: new SeedService(firebaseService, configService, provisioning),
+    service: new SeedService(
+      firebaseService,
+      configService,
+      provisioning,
+      tenantsService,
+    ),
     ensureAdmin,
+    createTenant,
   };
 }
 
@@ -158,5 +176,92 @@ describe('SeedService.runSeed admin provisioning', () => {
     expect(ensureAdmin).toHaveBeenCalledWith(
       expect.objectContaining({ role: 'admin', email: 'otro@cafe.test' }),
     );
+  });
+});
+
+/**
+ * Fresh database: no tenant yet. Whatever the seed creates has to come from
+ * the same service `POST /super/tenants` uses, so both paths leave Firestore
+ * in the same shape (a `draft` campaign, no hand-written `days` subcollection).
+ */
+function createSeedWithMissingTenant() {
+  const ensureAdmin = vi.fn(async (input: { role: string; email: string }) => ({
+    uid: `uid-${input.role}`,
+    createdAuthUser: true,
+    documentWritten: true,
+    userDoc: { ...input, active: true },
+  }));
+
+  const createTenant = vi.fn(
+    async (
+      dto: { name: string; status?: string },
+      options?: { id?: string; campaignSlug?: string },
+    ) => ({
+      id: options?.id ?? 't_generated',
+      name: dto.name,
+      status: dto.status ?? 'active',
+      createdAt: '2026-12-15T00:00:00.000Z',
+    }),
+  );
+
+  const collection = vi.fn((name: string) =>
+    name === 'tenants'
+      ? { doc: () => ({ get: async () => ({ exists: false }) }) }
+      : { doc: () => ({ set: vi.fn() }) },
+  );
+
+  const firebaseService = {
+    firestore: { collection },
+  } as unknown as FirebaseService;
+
+  const configService = {
+    get: vi.fn((key: string) => {
+      if (key === 'SEED_SUPERADMIN_PASSWORD') return 'Clave-seed-1!';
+      if (key === 'SEED_ADMIN_PASSWORD') return 'Clave-seed-2!';
+      return undefined;
+    }),
+  } as unknown as ConfigService;
+
+  const tenantsService = { createTenant } as unknown as SuperTenantsService;
+  const provisioning = { ensureAdmin } as unknown as AdminProvisioningService;
+
+  return {
+    service: new SeedService(
+      firebaseService,
+      configService,
+      provisioning,
+      tenantsService,
+    ),
+    createTenant,
+    collection,
+  };
+}
+
+describe('SeedService.runSeed tenant creation', () => {
+  it('creates the missing tenant through SuperTenantsService, not by writing Firestore directly', async () => {
+    const { service, createTenant, collection } = createSeedWithMissingTenant();
+
+    const result = await service.runSeed();
+
+    expect(createTenant).toHaveBeenCalledTimes(1);
+    expect(createTenant).toHaveBeenCalledWith(
+      { name: 'Adviento', status: 'active' },
+      { id: 't_aviento', campaignSlug: 'aviento' },
+    );
+    expect(collection).not.toHaveBeenCalledWith('campaigns');
+    expect(result.tenantId).toBe('t_aviento');
+    expect(result.campaignSlug).toBe('aviento');
+  });
+
+  it('leaves an existing tenant alone', async () => {
+    const { service, ensureAdmin, createTenant } = createSeedWithExistingTenant(
+      'Clave-seed-1!',
+      'Clave-seed-2!',
+    );
+
+    await service.runSeed();
+
+    expect(ensureAdmin).toHaveBeenCalledTimes(2);
+    expect(createTenant).not.toHaveBeenCalled();
   });
 });

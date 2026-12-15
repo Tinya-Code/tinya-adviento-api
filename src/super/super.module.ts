@@ -6,6 +6,7 @@ import { SuperAdminsService } from './super-admins.service.js';
 
 @Module({
   controllers: [SuperTenantsController, SuperAdminsController],
-  providers: [SuperTenantsService, SuperAdminsService]
+  providers: [SuperTenantsService, SuperAdminsService],
+  exports: [SuperTenantsService],
 })
 export class SuperModule {}

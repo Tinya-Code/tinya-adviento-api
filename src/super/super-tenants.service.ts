@@ -12,6 +12,20 @@ export interface TenantRecord {
   createdAt: string;
 }
 
+/**
+ * Optional identity for a new tenant. Omitted, Firestore and
+ * `buildDefaultCampaign` generate both, which is what `POST /super/tenants`
+ * does; the seed passes its documented `SEED_TENANT_ID`/`SEED_CAMPAIGN_SLUG`
+ * so a re-run lands on the same documents while still going through this
+ * service.
+ */
+export interface CreateTenantOptions {
+  /** Explicit tenant document id. */
+  id?: string;
+  /** Explicit slug for the default draft campaign. */
+  campaignSlug?: string;
+}
+
 /** Query params accepted by `listTenants` (multitenant-scope S1). */
 export interface ListTenantsParams {
   /** Case-insensitive substring match on the tenant name. */
@@ -86,9 +100,14 @@ export class SuperTenantsService {
     return this.toRecord(doc.id, doc.data() as Record<string, unknown>);
   }
 
-  async createTenant(dto: CreateTenantDto): Promise<TenantRecord> {
+  async createTenant(
+    dto: CreateTenantDto,
+    options?: CreateTenantOptions,
+  ): Promise<TenantRecord> {
     const db = this.firebaseService.firestore;
-    const docRef = this.collection.doc();
+    const docRef = options?.id
+      ? this.collection.doc(options.id)
+      : this.collection.doc();
     const record: TenantRecord = {
       id: docRef.id,
       name: dto.name,
@@ -101,6 +120,7 @@ export class SuperTenantsService {
     const defaultCampaign = buildDefaultCampaign({
       tenantId: record.id,
       tenantName: record.name,
+      slug: options?.campaignSlug,
       status: 'draft',
     });
     await db

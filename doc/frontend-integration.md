@@ -351,8 +351,8 @@ Requieren `Authorization: Bearer <session token>` con rol `superadmin` (`403` pa
 
 ### Seed inicial en Firebase (`pnpm seed` o `SEED_ON_BOOT=true`)
 La API incluye un seed idempotente que crea en Firebase Auth y Firestore:
-1. **Tenant por defecto** (`tenants/t_aviento`, configurable con `SEED_TENANT_ID` y `SEED_TENANT_NAME`).
-2. **Campaña inicial activa (`status: "live"`)** (`campaigns/aviento`, configurable con `SEED_CAMPAIGN_SLUG`) con días de ejemplo (`1` mensaje y `2` cupón).
+1. **Tenant por defecto** (`tenants/t_aviento`, configurable con `SEED_TENANT_ID` y `SEED_TENANT_NAME`), creado a través de `SuperTenantsService.createTenant` — el mismo servicio que usa `POST /super/tenants` — de modo que el seed y la API dejen Firestore en el mismo estado.
+2. **Campaña por defecto en estado `draft`** (`campaigns/aviento`, configurable con `SEED_CAMPAIGN_SLUG`) con la plantilla de 12 días dentro de `config.dias`. Como al crear un tenant por API, el seed **no** escribe la subcolección `days` (los endpoints de días leen `config.dias` cuando esa subcolección está vacía).
 3. **Primer `superadmin`** en Firebase Auth (con custom claims `{ role: "superadmin", tenantId }`) y en Firestore `users/{uid}` (con `passwordHash` para que funcione tanto `POST /auth/login` como `POST /auth/firebase`).
    - **Requiere `SEED_SUPERADMIN_PASSWORD`** en `.env`: el seed se niega a crear el superadmin con una contraseña por defecto (email configurable con `SEED_SUPERADMIN_EMAIL`).
 4. **Primer `admin`** en Firebase Auth (con custom claims `{ role: "admin", tenantId }`) y en Firestore `users/{uid}`, para poder probar el login de admin de punta a punta.

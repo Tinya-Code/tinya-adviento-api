@@ -140,3 +140,76 @@ describe('SuperTenantsService plan removal (S7)', () => {
     expect(written).not.toHaveProperty('plan');
   });
 });
+
+/**
+ * The seed must be able to reuse this service while keeping the ids its docs
+ * and `SEED_*` variables promise (`tenants/t_aviento`, `campaigns/aviento`),
+ * so the explicit id/slug path has to exist here rather than next to it.
+ */
+describe('SuperTenantsService.createTenant explicit id & slug', () => {
+  function createService() {
+    const tenantSet = vi.fn(async () => undefined);
+    const campaignSet = vi.fn(async () => undefined);
+    const tenantDoc = vi.fn((id?: string) => ({
+      id: id ?? 't_generated',
+      set: tenantSet,
+    }));
+    const campaignDoc = vi.fn((id?: string) => ({
+      id: id ?? 'c_generated',
+      set: campaignSet,
+    }));
+    const firestore = {
+      collection: vi.fn((name: string) =>
+        name === 'tenants' ? { doc: tenantDoc } : { doc: campaignDoc },
+      ),
+    };
+    const firebaseService = { firestore } as unknown as FirebaseService;
+    return {
+      service: new SuperTenantsService(firebaseService),
+      tenantDoc,
+      campaignDoc,
+      tenantSet,
+      campaignSet,
+    };
+  }
+
+  it('writes the tenant and its default campaign under the requested id and slug', async () => {
+    const { service, tenantDoc, campaignDoc, tenantSet, campaignSet } =
+      createService();
+
+    const record = await service.createTenant(
+      { name: 'Adviento' },
+      { id: 't_aviento', campaignSlug: 'aviento' },
+    );
+
+    expect(tenantDoc).toHaveBeenCalledWith('t_aviento');
+    expect(record.id).toBe('t_aviento');
+    expect(campaignDoc).toHaveBeenCalledWith('aviento');
+
+    const tenant = tenantSet.mock.calls[0][0] as Record<string, unknown>;
+    expect(tenant).toMatchObject({
+      id: 't_aviento',
+      name: 'Adviento',
+      status: 'active',
+    });
+
+    const campaign = campaignSet.mock.calls[0][0] as Record<string, unknown>;
+    expect(campaign).toMatchObject({
+      slug: 'aviento',
+      tenantId: 't_aviento',
+      status: 'draft',
+    });
+  });
+
+  it('keeps generated ids and slug when no options are given', async () => {
+    const { service, tenantDoc, campaignDoc, campaignSet } = createService();
+
+    const record = await service.createTenant({ name: 'Café Sol' });
+
+    expect(tenantDoc).toHaveBeenCalledTimes(1);
+    expect(record.id).toBe('t_generated');
+    const generatedSlug = campaignDoc.mock.calls[0][0] as string;
+    expect(generatedSlug).toContain('cafe-sol');
+    expect(campaignSet).toHaveBeenCalledTimes(1);
+  });
+});
