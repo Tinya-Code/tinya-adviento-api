@@ -48,7 +48,7 @@ export class AdminCampaignService {
           ...sanitized.calendario,
           preset: inferCalendarPreset(sanitized.calendario),
         },
-        status: campaign.status,
+        status: campaign.status ?? 'draft',
       },
     };
   }
