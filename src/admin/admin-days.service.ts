@@ -7,6 +7,27 @@ import { FirebaseService } from '../firebase/firebase.service.js';
 import { resolveTenantCampaign } from './admin-campaign.helper.js';
 import { CreateDayDto, UpdateDayDto } from './dto/day-content.dto.js';
 
+/**
+ * Firestore rechaza `undefined` («Cannot use "undefined" as a Firestore
+ * value»). Con target ES2023, `useDefineForClassFields` convierte cada
+ * campo declarado del DTO en clave propia con `undefined` cuando no viene
+ * en el payload, y `Object.assign` los copia tal cual al documento.
+ * Este helper limpia esos valores antes de escribir.
+ */
+function stripUndefined<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefined(item)) as T;
+  }
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => [k, stripUndefined(v)]),
+    ) as T;
+  }
+  return value;
+}
+
 @Injectable()
 export class AdminDaysService {
   constructor(private readonly firebaseService: FirebaseService) {}
@@ -93,7 +114,7 @@ export class AdminDaysService {
       });
     }
 
-    const dayContent = Object.assign({}, dto) as DayContent;
+    const dayContent = stripUndefined(dto) as DayContent;
     const batch = db.batch();
     batch.set(dayRef, dayContent);
     batch.update(campaignRef, {
@@ -139,7 +160,9 @@ export class AdminDaysService {
       });
     }
 
-    const updated: DayContent = Object.assign({}, existing, dto, {
+    // Strip `undefined` from the DTO BEFORE merging: its unset optional
+    // fields would otherwise overwrite the stored values with `undefined`.
+    const updated: DayContent = Object.assign({}, existing, stripUndefined(dto), {
       day: dayNum,
     }) as DayContent;
 
