@@ -32,15 +32,9 @@ export class UpdateSuperAdminDto {
   @IsEmail()
   email?: string;
 
-  /**
-   * Redundant record key: the admin form re-sends it on update (the
-   * `:key` path param is what the service actually uses). Declared so
-   * `forbidNonWhitelisted` accepts it instead of failing with 400
-   * "property uid should not exist"; ignored by the service.
-   */
-  @IsOptional()
-  @IsString()
-  uid?: string;
+  // S3: the record key (`uid`) is deliberately NOT declared here. Identity
+  // travels in the `:key` path param; the global forbidNonWhitelisted pipe
+  // answers 400 to any body that re-sends it (identity-key.rejected probe).
 
   @IsOptional()
   @IsString()

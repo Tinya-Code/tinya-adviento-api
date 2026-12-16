@@ -42,29 +42,28 @@ describe('globalValidationPipe (S11c)', () => {
   });
 
   /**
-   * The admin forms re-send the record key on update (the library's
-   * buildPayload only excludes positionField and hidden fields; readonly
-   * keys like `uid`/`id` are visible in edit mode). The key also arrives
-   * via the `:key` path param, so the DTOs accept it as a redundant,
-   * ignored property instead of failing with 400 "property uid should
-   * not exist". Mirrors UpdateDayDto, which declares `day`.
+   * S3: identity travels in the `:key` path param, never in the body. The
+   * admin forms no longer re-send `uid`/`id` (hidden in every mode, so
+   * buildPayload skips them) and the DTOs no longer whitelist them — a
+   * body that still carries the key is a 400 like any other contract
+   * error (identity-key.rejected probe pins the DTO side).
    */
-  it('accepts the redundant record key on super-admin updates', async () => {
-    const out = await globalValidationPipe.transform(
-      { email: 'ana@example.com', role: 'admin', uid: 'user_1' },
-      { type: 'body', metatype: UpdateSuperAdminDto },
-    );
-
-    expect(out).toMatchObject({ email: 'ana@example.com', uid: 'user_1' });
+  it('rejects the redundant record key on super-admin updates (S3)', async () => {
+    await expect(
+      globalValidationPipe.transform(
+        { email: 'ana@example.com', role: 'admin', uid: 'user_1' },
+        { type: 'body', metatype: UpdateSuperAdminDto },
+      ),
+    ).rejects.toThrow(BadRequestException);
   });
 
-  it('accepts the redundant record key on tenant updates', async () => {
-    const out = await globalValidationPipe.transform(
-      { name: 'Café Norte', id: 't_1' },
-      { type: 'body', metatype: UpdateTenantDto },
-    );
-
-    expect(out).toMatchObject({ name: 'Café Norte', id: 't_1' });
+  it('rejects the redundant record key on tenant updates (S3)', async () => {
+    await expect(
+      globalValidationPipe.transform(
+        { name: 'Café Norte', id: 't_1' },
+        { type: 'body', metatype: UpdateTenantDto },
+      ),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('still rejects genuinely unknown properties on those DTOs', async () => {
