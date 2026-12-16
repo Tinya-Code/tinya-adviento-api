@@ -1,7 +1,69 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { CampaignConfig } from '../common/types/campaign.types.js';
-import { mergeCampaignUpdate } from './admin-campaign.helper.js';
+import { mergeCampaignUpdate, resolveTenantCampaign } from './admin-campaign.helper.js';
+
+/**
+ * Tenant resolution (S5): a superadmin's explicit `?tenantId=` wins, the
+ * session tenant is the deterministic fallback, and with no tenant at all
+ * the request fails 400 — never an arbitrary tenant. Admins always resolve
+ * to their own session tenant; the query param cannot move them.
+ */
+describe('resolveTenantCampaign', () => {
+  const CAMPAIGN = { id: 'c1', slug: 'aviento', tenantId: 't_session', config: {} };
+
+  function fakeFirebase(hasCampaign: boolean) {
+    const get = vi.fn(async () =>
+      hasCampaign
+        ? { empty: false, docs: [{ data: () => CAMPAIGN }] }
+        : { empty: true, docs: [] },
+    );
+    const limit = vi.fn(() => ({ get }));
+    const where = vi.fn(() => ({ limit }));
+    const collection = vi.fn(() => ({ where }));
+    const firebaseService = { firestore: { collection } } as any;
+    return { firebaseService, collection, where };
+  }
+
+  const superadmin = { id: 'sa1', role: 'superadmin' as const, tenantId: 't_session' };
+  const admin = { id: 'a1', role: 'admin' as const, tenantId: 't_admin' };
+
+  it('superadmin with explicit tenantId queries that tenant', async () => {
+    const { firebaseService, where } = fakeFirebase(true);
+
+    const result = await resolveTenantCampaign(firebaseService, superadmin, 't_other');
+
+    expect(where).toHaveBeenCalledWith('tenantId', '==', 't_other');
+    expect(result.slug).toBe('aviento');
+  });
+
+  it('superadmin without tenantId falls back to the session tenant (deterministic)', async () => {
+    const { firebaseService, where } = fakeFirebase(true);
+
+    await resolveTenantCampaign(firebaseService, superadmin, undefined);
+
+    expect(where).toHaveBeenCalledWith('tenantId', '==', 't_session');
+  });
+
+  it('fails 400 when no tenant is available at all', async () => {
+    const { firebaseService, where } = fakeFirebase(false);
+    const orphan = { id: 'sa2', role: 'superadmin' as const };
+
+    await expect(
+      resolveTenantCampaign(firebaseService, orphan as any, undefined),
+    ).rejects.toThrow('tenantId is required');
+    // The ref is taken before the guard, but no query ever runs.
+    expect(where).not.toHaveBeenCalled();
+  });
+
+  it('admin always resolves to the session tenant — the query param cannot move them', async () => {
+    const { firebaseService, where } = fakeFirebase(true);
+
+    await resolveTenantCampaign(firebaseService, admin, 't_attacker');
+
+    expect(where).toHaveBeenCalledWith('tenantId', '==', 't_admin');
+  });
+});
 
 /**
  * The admin form only renders its own schema fields, so the PUT body never
