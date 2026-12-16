@@ -33,7 +33,8 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('login')
-  @HttpCode(HttpStatus.CREATED)
+  // 200, not 201: login creates no resource representation (S2).
+  @HttpCode(HttpStatus.OK)
   async login(@Body() dto: LoginDto) {
     const res = await this.authService.loginWithPassword(dto.email, dto.password);
     return { ...res, user: await this.authService.enrichSessionUser(res.user) };

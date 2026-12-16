@@ -1,3 +1,5 @@
+import { HttpStatus } from '@nestjs/common';
+import { HTTP_CODE_METADATA } from '@nestjs/common/constants';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthController } from './auth.controller.js';
 import { LoginByPhoneDto } from './dto/login-by-phone.dto.js';
@@ -150,5 +152,31 @@ describe('AuthController.enrichment wiring (S8)', () => {
 
     expect(authService.enrichSessionUser).toHaveBeenCalledOnce();
     expect(result.user).toMatchObject({ tenantName: 'no-op' });
+  });
+});
+
+describe('AuthController response codes (S2)', () => {
+  it('POST /auth/login answers 200 — login creates no representation', () => {
+    const code = Reflect.getMetadata(
+      HTTP_CODE_METADATA,
+      AuthController.prototype.login,
+    );
+    expect(code).toBe(HttpStatus.OK);
+  });
+
+  it('POST /auth/login/phone keeps 200', () => {
+    const code = Reflect.getMetadata(
+      HTTP_CODE_METADATA,
+      AuthController.prototype.loginByPhone,
+    );
+    expect(code).toBe(HttpStatus.OK);
+  });
+
+  it('POST /auth/register keeps 201 — it creates a user', () => {
+    const code = Reflect.getMetadata(
+      HTTP_CODE_METADATA,
+      AuthController.prototype.register,
+    );
+    expect(code).toBe(HttpStatus.CREATED);
   });
 });
