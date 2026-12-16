@@ -1,3 +1,5 @@
+import { RequestMethod } from '@nestjs/common';
+import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { describe, expect, it, vi } from 'vitest';
 import { AdminUsersController } from './admin-users.controller.js';
 import type { AdminUsersService } from './admin-users.service.js';
@@ -83,6 +85,52 @@ describe('AdminUsersController', () => {
       name: 'Ana Updated',
       phone: '+54 9 11 2345678',
     }, caller, 'tenant-1');
+    expect(result).toBe(updated);
+  });
+
+  it('maps PATCH :key to the same path as PUT :key (S1)', () => {
+    const patchMeta = Reflect.getMetadata(
+      METHOD_METADATA,
+      AdminUsersController.prototype.patchUser,
+    );
+    const patchPath = Reflect.getMetadata(
+      PATH_METADATA,
+      AdminUsersController.prototype.patchUser,
+    );
+    const putPath = Reflect.getMetadata(
+      PATH_METADATA,
+      AdminUsersController.prototype.updateUser,
+    );
+
+    expect(patchMeta).toBe(RequestMethod.PATCH);
+    expect(patchPath).toBe(putPath);
+  });
+
+  it('PATCH delegates to updateUser like PUT (partial name + phone)', async () => {
+    const { controller, adminUsersService } = createController();
+    const updated = {
+      id: 'u1',
+      name: 'Ana Patched',
+      phone: '549112345678',
+      role: 'usuario' as const,
+      active: true,
+    };
+    adminUsersService.updateUser.mockResolvedValue(updated);
+
+    const result = await controller.patchUser(
+      'u1',
+      { name: 'Ana Patched' },
+      caller,
+      'tenant-1',
+    );
+
+    expect(adminUsersService.updateUser).toHaveBeenCalledOnce();
+    expect(adminUsersService.updateUser).toHaveBeenCalledWith(
+      'u1',
+      { name: 'Ana Patched' },
+      caller,
+      'tenant-1',
+    );
     expect(result).toBe(updated);
   });
 

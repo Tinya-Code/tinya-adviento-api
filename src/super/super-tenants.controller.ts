@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Put,
   Query,
@@ -51,6 +52,12 @@ export class SuperTenantsController {
 
   @Put(':key')
   updateTenant(@Param('key') key: string, @Body() dto: UpdateTenantDto) {
+    return this.tenantsService.updateTenant(key, dto);
+  }
+
+  /** Partial update (S1): same handler as PUT — merge semantics are the contract. */
+  @Patch(':key')
+  patchTenant(@Param('key') key: string, @Body() dto: UpdateTenantDto) {
     return this.tenantsService.updateTenant(key, dto);
   }
 

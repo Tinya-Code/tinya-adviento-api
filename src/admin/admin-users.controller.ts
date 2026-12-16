@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Put,
   Query,
   UseFilters,
@@ -60,6 +61,17 @@ export class AdminUsersController {
 
   @Put(':key')
   updateUser(
+    @Param('key') key: string,
+    @Body() dto: UpdateAdminUserDto,
+    @CurrentUser() user: SessionUser,
+    @Query('tenantId') tenantId?: string,
+  ) {
+    return this.usersService.updateUser(key, dto, user, tenantId);
+  }
+
+  /** Partial update (S1): same handler as PUT — merge semantics are the contract. */
+  @Patch(':key')
+  patchUser(
     @Param('key') key: string,
     @Body() dto: UpdateAdminUserDto,
     @CurrentUser() user: SessionUser,

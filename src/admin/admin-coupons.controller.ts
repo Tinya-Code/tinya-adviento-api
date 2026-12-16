@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Put,
   Query,
@@ -89,6 +90,17 @@ export class AdminCouponsController {
 
   @Put('coupons/:key')
   updateCouponStatus(
+    @CurrentUser() user: SessionUser,
+    @Param('key') key: string,
+    @Body() dto: UpdateCouponStatusDto,
+    @Query('tenantId') tenantId?: string,
+  ) {
+    return this.couponsService.updateCouponStatus(user, key, dto.status, tenantId);
+  }
+
+  /** Partial update (S1): same handler as PUT — merge semantics are the contract. */
+  @Patch('coupons/:key')
+  patchCouponStatus(
     @CurrentUser() user: SessionUser,
     @Param('key') key: string,
     @Body() dto: UpdateCouponStatusDto,

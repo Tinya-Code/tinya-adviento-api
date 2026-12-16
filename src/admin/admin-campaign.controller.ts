@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Patch,
   Post,
   Put,
   Query,
@@ -41,6 +42,20 @@ export class AdminCampaignController {
 
   @Put()
   updateCurrent(
+    @CurrentUser() user: SessionUser,
+    @Body() body: UpdateCurrentCampaignBody,
+    @Query('tenantId') tenantId?: string,
+  ) {
+    return this.campaignService.updateCurrentCampaign(user, body, tenantId);
+  }
+
+  /**
+   * Partial update (S1): same handler as PUT — the merge semantics are the
+   * contract. PUT stays during the front/API deploy transition and is
+   * deprecated in docs/rest-contract.md.
+   */
+  @Patch()
+  patchCurrent(
     @CurrentUser() user: SessionUser,
     @Body() body: UpdateCurrentCampaignBody,
     @Query('tenantId') tenantId?: string,

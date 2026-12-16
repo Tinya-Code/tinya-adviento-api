@@ -1,3 +1,5 @@
+import { RequestMethod } from '@nestjs/common';
+import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { describe, expect, it, vi } from 'vitest';
 import { AdminCouponsController } from './admin-coupons.controller.js';
 import { AdminCouponsService } from './admin-coupons.service.js';
@@ -71,6 +73,45 @@ describe('AdminCouponsController', () => {
         user,
         KEY,
         'issued',
+        TENANT_ID,
+      );
+      expect(result).toBe(expected);
+    });
+  });
+
+  describe('PATCH coupons/:key', () => {
+    it('maps PATCH to the same path as PUT (S1)', () => {
+      const patchMeta = Reflect.getMetadata(
+        METHOD_METADATA,
+        AdminCouponsController.prototype.patchCouponStatus,
+      );
+      const patchPath = Reflect.getMetadata(
+        PATH_METADATA,
+        AdminCouponsController.prototype.patchCouponStatus,
+      );
+      const putPath = Reflect.getMetadata(
+        PATH_METADATA,
+        AdminCouponsController.prototype.updateCouponStatus,
+      );
+
+      expect(patchMeta).toBe(RequestMethod.PATCH);
+      expect(patchPath).toBe(putPath);
+    });
+
+    it('delegates to updateCouponStatus like PUT', async () => {
+      const { controller, adminCouponsService } = createController();
+      const expected = { code: CODE, status: 'redeemed' };
+      adminCouponsService.updateCouponStatus.mockResolvedValue(expected);
+
+      const result = await controller.patchCouponStatus(user, KEY, {
+        status: 'redeemed',
+      } as any, TENANT_ID);
+
+      expect(adminCouponsService.updateCouponStatus).toHaveBeenCalledOnce();
+      expect(adminCouponsService.updateCouponStatus).toHaveBeenCalledWith(
+        user,
+        KEY,
+        'redeemed',
         TENANT_ID,
       );
       expect(result).toBe(expected);

@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Put,
   Query,
@@ -60,6 +61,17 @@ export class AdminDaysController {
 
   @Put(':key')
   updateDay(
+    @CurrentUser() user: SessionUser,
+    @Param('key') key: string,
+    @Body() dto: UpdateDayDto,
+    @Query('tenantId') tenantId?: string,
+  ) {
+    return this.daysService.updateDay(user, key, dto, tenantId);
+  }
+
+  /** Partial update (S1): same handler as PUT — merge semantics are the contract. */
+  @Patch(':key')
+  patchDay(
     @CurrentUser() user: SessionUser,
     @Param('key') key: string,
     @Body() dto: UpdateDayDto,

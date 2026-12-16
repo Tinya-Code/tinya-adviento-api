@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Put,
   UseFilters,
@@ -49,6 +50,12 @@ export class SuperAdminsController {
 
   @Put(':key')
   updateAdmin(@Param('key') key: string, @Body() dto: UpdateSuperAdminDto) {
+    return this.adminsService.updateAdmin(key, dto);
+  }
+
+  /** Partial update (S1): same handler as PUT — merge semantics are the contract. */
+  @Patch(':key')
+  patchAdmin(@Param('key') key: string, @Body() dto: UpdateSuperAdminDto) {
     return this.adminsService.updateAdmin(key, dto);
   }
 
