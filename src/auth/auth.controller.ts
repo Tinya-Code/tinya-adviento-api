@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { CurrentUser } from '../common/decorators/current-user/current-user.decorator.js';
+import { AdminHttpException } from '../common/exceptions/admin-http.exception.js';
 import { Roles } from '../common/decorators/roles/roles.decorator.js';
 import { AdminExceptionFilter } from '../common/filters/admin-exception/admin-exception.filter.js';
 import { RolesGuard } from '../common/guards/roles/roles.guard.js';
@@ -51,13 +52,22 @@ export class AuthController {
     // a superadmin may target a tenant explicitly (S1, S4).
     const scopedTenantId =
       user.role === 'superadmin' ? tenantId : user.tenantId;
+    if (!scopedTenantId) {
+      throw new AdminHttpException({
+        status: HttpStatus.BAD_REQUEST,
+        message: 'tenantId is required',
+      });
+    }
     return this.authService.register(dto.name, dto.phone, scopedTenantId);
   }
 
   @Post('login/phone')
   @HttpCode(HttpStatus.OK)
   async loginByPhone(@Body() dto: LoginByPhoneDto) {
-    const res = await this.authService.loginByPhone(dto.phone);
+    const res = await this.authService.loginByPhone(dto.phone, {
+      campaignSlug: dto.campaignSlug,
+      tenantId: dto.tenantId,
+    });
     return { ...res, user: await this.authService.enrichSessionUser(res.user) };
   }
 

@@ -2,6 +2,7 @@ import { plainToInstance } from 'class-transformer';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { FirebaseService } from '../firebase/firebase.service.js';
+import { resolveTenantCampaign } from './admin-campaign.helper.js';
 import { AdminDaysService } from './admin-days.service.js';
 import { CreateDayDto, UpdateDayDto } from './dto/day-content.dto.js';
 
@@ -18,8 +19,8 @@ vi.mock('./admin-campaign.helper.js', () => ({
 const sessionUser = { id: 'u_admin', tenantId: 't_aviento' } as any;
 
 function createMockFirebase(existingDay?: Record<string, unknown>) {
-  const setMock = vi.fn();
   const updateMock = vi.fn();
+  const deleteMock = vi.fn();
   const commitMock = vi.fn(async () => undefined);
 
   const daySnap = {
@@ -33,16 +34,16 @@ function createMockFirebase(existingDay?: Record<string, unknown>) {
   const firestore = {
     collection: vi.fn(() => ({ doc: vi.fn(() => campaignRef) })),
     batch: vi.fn(() => ({
-      set: setMock,
       update: updateMock,
+      delete: deleteMock,
       commit: commitMock,
     })),
   };
 
   return {
     firebaseService: { firestore } as unknown as FirebaseService,
-    setMock,
     updateMock,
+    deleteMock,
     commitMock,
   };
 }
@@ -78,7 +79,7 @@ function hasUndefined(value: unknown): boolean {
  */
 describe('AdminDaysService.createDay', () => {
   it('writes no undefined values when optional DTO fields are left unset', async () => {
-    const { service, setMock, commitMock } = createService();
+    const { service, updateMock, deleteMock, commitMock } = createService();
     const dto = plainToInstance(CreateDayDto, {
       day: 6,
       tipo: 'cupon',
@@ -88,14 +89,17 @@ describe('AdminDaysService.createDay', () => {
     await service.createDay(sessionUser, dto);
 
     expect(commitMock).toHaveBeenCalledTimes(1);
-    const written = setMock.mock.calls[0][1] as Record<string, unknown>;
+    const written = (updateMock.mock.calls[0][1] as Record<string, unknown>)[
+      'config.dias.6'
+    ] as Record<string, unknown>;
     expect(written).toEqual({ day: 6, tipo: 'cupon', titulo: 'Café' });
     expect('beneficio' in written).toBe(false);
     expect(hasUndefined(written)).toBe(false);
+    expect(deleteMock).toHaveBeenCalledTimes(1);
   });
 
   it('strips undefined values nested inside discount', async () => {
-    const { service, setMock } = createService();
+    const { service, updateMock } = createService();
     const dto = plainToInstance(CreateDayDto, {
       day: 8,
       tipo: 'cupon',
@@ -104,7 +108,9 @@ describe('AdminDaysService.createDay', () => {
 
     await service.createDay(sessionUser, dto);
 
-    const written = setMock.mock.calls[0][1] as Record<string, unknown>;
+    const written = (updateMock.mock.calls[0][1] as Record<string, unknown>)[
+      'config.dias.8'
+    ] as Record<string, unknown>;
     expect(written).toEqual({ day: 8, tipo: 'cupon', discount: { type: 'percent' } });
     expect(hasUndefined(written)).toBe(false);
   });
@@ -118,7 +124,7 @@ describe('AdminDaysService.updateDay', () => {
       titulo: 'Viejo',
       beneficio: '20% OFF',
     };
-    const { service, setMock } = createService(existing);
+    const { service, updateMock, deleteMock } = createService(existing);
     const dto = plainToInstance(UpdateDayDto, {
       day: 6,
       tipo: 'cupon',
@@ -127,7 +133,9 @@ describe('AdminDaysService.updateDay', () => {
 
     await service.updateDay(sessionUser, '6', dto);
 
-    const written = setMock.mock.calls[0][1] as Record<string, unknown>;
+    const written = (updateMock.mock.calls[0][1] as Record<string, unknown>)[
+      'config.dias.6'
+    ] as Record<string, unknown>;
     expect(written).toEqual({
       day: 6,
       tipo: 'cupon',
@@ -135,5 +143,51 @@ describe('AdminDaysService.updateDay', () => {
       beneficio: '20% OFF',
     });
     expect(hasUndefined(written)).toBe(false);
+    expect(deleteMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AdminDaysService.listDays & deleteDay', () => {
+  it('lists days from config.dias directly without subcollection shadowing', async () => {
+    vi.mocked(resolveTenantCampaign).mockResolvedValueOnce({
+      id: 'c_1',
+      slug: 'mia-beauty-PYQp',
+      status: 'live',
+      tenantId: 't_1',
+      config: {
+        calendario: { totalDias: 3, fechaInicio: '2026-12-22' },
+        dias: {
+          '1': { day: 1, tipo: 'cupon', titulo: 'Uno' },
+          '2': { day: 2, tipo: 'mensaje', titulo: 'Dos' },
+          '3': { day: 3, tipo: 'enlace', titulo: 'Tres' },
+          '4': { day: 4, tipo: 'mensaje', titulo: 'Fuera de rango' },
+        },
+      },
+    });
+    const { service } = createService();
+
+    const list = await service.listDays(sessionUser, 't_1');
+
+    expect(list.map((d) => d.day)).toEqual([1, 2, 3]);
+  });
+
+  it('deleteDay removes both config.dias.{day} and legacy subcollection doc', async () => {
+    vi.mocked(resolveTenantCampaign).mockResolvedValueOnce({
+      id: 'c_1',
+      slug: 'aviento',
+      status: 'live',
+      tenantId: 't_aviento',
+      config: {
+        dias: { '2': { day: 2, tipo: 'mensaje', titulo: 'Dos' } },
+      },
+    });
+    const { service, updateMock, deleteMock, commitMock } = createService();
+
+    await service.deleteDay(sessionUser, '2');
+
+    expect(deleteMock).toHaveBeenCalledTimes(1);
+    expect(updateMock).toHaveBeenCalledTimes(1);
+    expect(Object.keys(updateMock.mock.calls[0][1])).toEqual(['config.dias.2']);
+    expect(commitMock).toHaveBeenCalledTimes(1);
   });
 });

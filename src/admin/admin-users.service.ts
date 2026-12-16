@@ -53,9 +53,21 @@ export class AdminUsersService {
     return caller.tenantId;
   }
 
-  /** Tenant ownership check for update/delete (S4). */
-  private assertCanManage(doc: UserDocument, caller: ClientUserCaller): void {
-    if (caller.role === 'superadmin') return;
+  /** Tenant ownership check for get/update/delete (S4). */
+  private assertCanManage(
+    doc: UserDocument,
+    caller: ClientUserCaller,
+    requestedTenantId?: string,
+  ): void {
+    if (caller.role === 'superadmin') {
+      if (requestedTenantId && doc.tenantId !== requestedTenantId) {
+        throw new AdminHttpException({
+          status: HttpStatus.NOT_FOUND,
+          message: 'Client user not found',
+        });
+      }
+      return;
+    }
     if (!caller.tenantId || doc.tenantId !== caller.tenantId) {
       throw new AdminHttpException({
         status: HttpStatus.FORBIDDEN,
@@ -84,7 +96,11 @@ export class AdminUsersService {
   }
 
   /** Single-row read for the edit form (S4): same tenant ownership as update. */
-  async getUser(key: string, caller: ClientUserCaller): Promise<ClientUserResponse> {
+  async getUser(
+    key: string,
+    caller: ClientUserCaller,
+    requestedTenantId?: string,
+  ): Promise<ClientUserResponse> {
     const existing = await this.usersCollection.doc(key).get();
     if (!existing.exists) {
       throw new AdminHttpException({
@@ -93,7 +109,7 @@ export class AdminUsersService {
       });
     }
     const data = existing.data() as UserDocument;
-    this.assertCanManage(data, caller);
+    this.assertCanManage(data, caller, requestedTenantId);
     return this.toClientUser(key, data);
   }
 
@@ -111,6 +127,7 @@ export class AdminUsersService {
     key: string,
     dto: UpdateAdminUserDto,
     caller: ClientUserCaller,
+    requestedTenantId?: string,
   ): Promise<ClientUserResponse> {
     const docRef = this.usersCollection.doc(key);
     const existing = await docRef.get();
@@ -120,9 +137,10 @@ export class AdminUsersService {
         message: 'Client user not found',
       });
     }
-    this.assertCanManage(existing.data() as UserDocument, caller);
+    const existingData = existing.data() as UserDocument;
+    this.assertCanManage(existingData, caller, requestedTenantId);
 
-    const current = this.toClientUser(key, existing.data() as UserDocument);
+    const current = this.toClientUser(key, existingData);
     const updateData: Partial<Pick<ClientUserResponse, 'name' | 'phone'>> = {};
     if (dto.name !== undefined) {
       updateData.name = dto.name;
@@ -131,7 +149,21 @@ export class AdminUsersService {
       // Same digits-only rule as AuthService.register() (S4): no `+` or
       // formatting. No importable helper exists, so the identical one-liner
       // is applied locally here.
-      updateData.phone = dto.phone.replace(/\D/g, '');
+      const nextPhone = dto.phone.replace(/\D/g, '');
+      const currentDigits = current.phone.replace(/\D/g, '');
+      if (existingData.tenantId && nextPhone !== currentDigits) {
+        const dupSnap = await this.usersCollection
+          .where('tenantId', '==', existingData.tenantId)
+          .where('phone', 'in', [nextPhone, `+${nextPhone}`])
+          .get();
+        if (dupSnap.docs.some((d) => d.id !== key)) {
+          throw new AdminHttpException({
+            status: HttpStatus.CONFLICT,
+            message: 'Ya existe un usuario con ese teléfono en este negocio',
+          });
+        }
+      }
+      updateData.phone = nextPhone;
     }
     await docRef.update(updateData);
 
@@ -144,7 +176,11 @@ export class AdminUsersService {
     };
   }
 
-  async deleteUser(key: string, caller: ClientUserCaller): Promise<void> {
+  async deleteUser(
+    key: string,
+    caller: ClientUserCaller,
+    requestedTenantId?: string,
+  ): Promise<void> {
     const docRef = this.usersCollection.doc(key);
     const existing = await docRef.get();
     if (!existing.exists) {
@@ -153,7 +189,7 @@ export class AdminUsersService {
         message: 'Client user not found',
       });
     }
-    this.assertCanManage(existing.data() as UserDocument, caller);
+    this.assertCanManage(existing.data() as UserDocument, caller, requestedTenantId);
 
     await docRef.delete();
   }

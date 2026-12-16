@@ -21,15 +21,9 @@ export async function resolveTenantCampaign(
   const campaignsRef = firebaseService.firestore.collection('campaigns');
 
   if (!targetTenantId) {
-    if (user.role === 'superadmin') {
-      const snap = await campaignsRef.limit(1).get();
-      if (!snap.empty) {
-        return snap.docs[0].data() as CampaignDocument;
-      }
-    }
     throw new AdminHttpException({
-      status: HttpStatus.NOT_FOUND,
-      message: 'No campaign found for tenant',
+      status: HttpStatus.BAD_REQUEST,
+      message: 'tenantId is required',
     });
   }
 

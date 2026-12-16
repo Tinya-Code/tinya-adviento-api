@@ -134,18 +134,36 @@ export class AuthService {
     phone: string,
     tenantId?: string,
   ): Promise<SessionUser> {
+    const normalizedPhone = this.normalizePhone(phone);
+    const usersRef = this.firebaseService.firestore.collection('users');
+
+    if (tenantId) {
+      const existing = await usersRef
+        .where('tenantId', '==', tenantId)
+        .where('phone', 'in', [normalizedPhone, `+${normalizedPhone}`])
+        .limit(1)
+        .get();
+
+      if (!existing.empty) {
+        throw new AdminHttpException({
+          status: HttpStatus.CONFLICT,
+          message: 'Ya existe un usuario con ese teléfono en este negocio',
+        });
+      }
+    }
+
     const uid = randomBytes(16).toString('hex');
 
     const userDoc: UserDocument = {
       email: '',
       name,
-      phone: this.normalizePhone(phone),
+      phone: normalizedPhone,
       role: 'usuario',
       ...(tenantId ? { tenantId } : {}),
       active: true,
     };
 
-    await this.firebaseService.firestore.collection('users').doc(uid).set(userDoc);
+    await usersRef.doc(uid).set(userDoc);
 
     return {
       id: uid,
@@ -157,16 +175,47 @@ export class AuthService {
 
   /**
    * Login del cliente por teléfono.
-   * Busca el usuario por `phone` en Firestore y, si existe y está activo,
-   * crea una sesión y devuelve su token.
+   * Busca el usuario por `phone` en Firestore (acotado por `tenantId` o
+   * `campaignSlug` si se proveen) y, si existe y está activo, crea una sesión
+   * y devuelve su token.
    */
-  async loginByPhone(phone: string): Promise<AuthSessionResponse> {
+  async loginByPhone(
+    phone: string,
+    scope?: { campaignSlug?: string; tenantId?: string },
+  ): Promise<AuthSessionResponse> {
     const digits = this.normalizePhone(phone);
+    const db = this.firebaseService.firestore;
+
+    let targetTenantId = scope?.tenantId?.trim() || undefined;
+    const slug = scope?.campaignSlug?.trim() || undefined;
+    if (!targetTenantId && slug) {
+      const campaignsCol = db.collection('campaigns');
+      const byDoc = await campaignsCol.doc(slug).get();
+      let campaignData = byDoc.exists
+        ? (byDoc.data() as { tenantId?: string })
+        : undefined;
+      if (!campaignData) {
+        const bySlug = await campaignsCol.where('slug', '==', slug).limit(1).get();
+        campaignData = bySlug.empty
+          ? undefined
+          : (bySlug.docs[0].data() as { tenantId?: string });
+      }
+      if (!campaignData) {
+        throw new AdminHttpException({
+          status: HttpStatus.NOT_FOUND,
+          message: 'Campaña no encontrada',
+        });
+      }
+      targetTenantId = campaignData.tenantId;
+    }
 
     // Compat con documentos legacy que aún guardan el `+`: se aceptan ambas
     // formas. Firestore `in` soporta hasta 10 valores.
-    const snapshot = await this.firebaseService.firestore
-      .collection('users')
+    const usersRef = db.collection('users');
+    const scopedQuery = targetTenantId
+      ? usersRef.where('tenantId', '==', targetTenantId)
+      : usersRef;
+    const snapshot = await scopedQuery
       .where('phone', 'in', [digits, `+${digits}`])
       .limit(1)
       .get();

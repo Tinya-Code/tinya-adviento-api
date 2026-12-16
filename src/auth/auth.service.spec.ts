@@ -15,71 +15,96 @@ function baseDoc(phone: string) {
   };
 }
 
-function createMockFirebase(docData: Record<string, unknown> | undefined) {
+function createMockFirebase(
+  docData: Record<string, unknown> | Array<Record<string, unknown>> | undefined,
+  campaignsBySlug: Record<string, { slug: string; tenantId?: string }> = {},
+) {
   const whereCalls: Array<{ field: string; op: string; value: unknown }> = [];
   const setCalls: Array<{ uid: string; data: Record<string, unknown> }> = [];
+  const docsList = Array.isArray(docData) ? docData : docData ? [docData] : [];
 
   const docRef = {
     id: USER_ID,
-    get: async () => docSnapshot,
+    get: async () => ({
+      exists: docsList.length > 0,
+      data: () => docsList[0],
+    }),
     set: vi.fn(async (data: Record<string, unknown>) => {
       setCalls.push({ uid: USER_ID, data });
     }),
   };
 
-  const docSnapshot = {
-    exists: Boolean(docData),
-    empty: !docData,
-    data: () => docData,
-    docs: docData ? [{ id: USER_ID, data: () => docData }] : [],
-  };
-
-  const query = {
-    where: vi.fn((field: string, op: string, value: unknown) => {
-      whereCalls.push({ field, op, value });
-      return query;
-    }),
-    limit: vi.fn(() => query),
-    doc: vi.fn(() => docRef),
-    get: async () => {
-      if (!docData) {
-        return { ...docSnapshot, empty: true, docs: [] };
-      }
-      const constraint = whereCalls[whereCalls.length - 1];
-      let matched: Record<string, unknown>[] = [docData];
-      if (constraint) {
-        const { field, op, value } = constraint;
-        if (op === 'in') {
-          const vals = Array.isArray(value) ? value : [value];
-          matched = matched.filter((d) => vals.includes(d[field]));
-        } else if (op === '==') {
-          matched = matched.filter((d) => d[field] === value);
+  function makeQuery(collectionName: string) {
+    const localWhere: Array<{ field: string; op: string; value: unknown }> = [];
+    const q: any = {
+      where: vi.fn((field: string, op: string, value: unknown) => {
+        const entry = { field, op, value };
+        whereCalls.push(entry);
+        localWhere.push(entry);
+        return q;
+      }),
+      limit: vi.fn(() => q),
+      doc: vi.fn((key?: string) => {
+        if (collectionName === 'campaigns' && key) {
+          const hit = campaignsBySlug[key];
+          return {
+            get: async () => ({ exists: Boolean(hit), data: () => hit }),
+          };
         }
-      }
-      return {
-        exists: matched.length > 0,
-        empty: matched.length === 0,
-        data: () => matched[0],
-        docs: matched.map((d) => ({ id: USER_ID, data: () => d })),
-      };
-    },
-  };
+        return docRef;
+      }),
+      get: async () => {
+        if (collectionName === 'campaigns') {
+          const entries = Object.values(campaignsBySlug);
+          const slugConstraint = localWhere.find((c) => c.field === 'slug');
+          const hit = slugConstraint
+            ? entries.find((c) => c.slug === slugConstraint.value)
+            : undefined;
+          return {
+            empty: !hit,
+            docs: hit ? [{ id: hit.slug, data: () => hit }] : [],
+          };
+        }
+        let matched = [...docsList];
+        for (const { field, op, value } of localWhere) {
+          if (op === 'in') {
+            const vals = Array.isArray(value) ? value : [value];
+            matched = matched.filter((d) => vals.includes(d[field]));
+          } else if (op === '==') {
+            matched = matched.filter((d) => d[field] === value);
+          }
+        }
+        return {
+          exists: matched.length > 0,
+          empty: matched.length === 0,
+          data: () => matched[0],
+          docs: matched.map((d) => ({ id: (d['id'] as string) ?? USER_ID, data: () => d })),
+        };
+      },
+    };
+    return q;
+  }
 
   const firestore = {
-    collection: vi.fn(() => query),
+    collection: vi.fn((name: string) => makeQuery(name)),
   };
 
   return {
     firebaseService: { firestore } as unknown as FirebaseService,
-    query,
     docRef,
     whereCalls,
     setCalls,
   };
 }
 
-function createService(docData: Record<string, unknown> | undefined) {
-  const { firebaseService, query, docRef, whereCalls, setCalls } = createMockFirebase(docData);
+function createService(
+  docData: Record<string, unknown> | Array<Record<string, unknown>> | undefined,
+  campaignsBySlug?: Record<string, { slug: string; tenantId?: string }>,
+) {
+  const { firebaseService, docRef, whereCalls, setCalls } = createMockFirebase(
+    docData,
+    campaignsBySlug,
+  );
   const service = new AuthService(
     firebaseService as FirebaseService,
     {
@@ -95,7 +120,7 @@ function createService(docData: Record<string, unknown> | undefined) {
     } as any,
     { get: vi.fn(() => undefined) } as any,
   );
-  return { service, query, docRef, whereCalls, setCalls };
+  return { service, docRef, whereCalls, setCalls };
 }
 
 describe('AuthService.loginByPhone', () => {
@@ -142,6 +167,29 @@ describe('AuthService.loginByPhone', () => {
 
     expect(result).toMatchObject({ token: 'session-token-123' });
     expect(result.user).toMatchObject({ id: USER_ID, role: 'usuario' });
+  });
+
+  it('scopes phone lookup to the tenant of campaignSlug when provided', async () => {
+    const { service, whereCalls } = createService(
+      [
+        { ...baseDoc('924932128'), id: 'u_other', tenantId: 't_other' },
+        { ...baseDoc('924932128'), id: 'u_mia', tenantId: 't_mia' },
+      ],
+      { 'mia-beauty': { slug: 'mia-beauty', tenantId: 't_mia' } },
+    );
+
+    const result = await service.loginByPhone('924932128', { campaignSlug: 'mia-beauty' });
+
+    expect(whereCalls).toContainEqual({ field: 'tenantId', op: '==', value: 't_mia' });
+    expect(result.user.id).toBe('u_mia');
+  });
+
+  it('rejects unknown campaignSlug with 404', async () => {
+    const { service } = createService(baseDoc('924932128'), {});
+
+    await expect(
+      service.loginByPhone('924932128', { campaignSlug: 'missing' }),
+    ).rejects.toMatchObject({ status: 404 });
   });
 });
 
@@ -241,5 +289,27 @@ describe('AuthService.register', () => {
     await service.register('Cliente Test', '+5491111111111');
 
     expect(setCalls[0].data).not.toHaveProperty('tenantId');
+  });
+
+  it('rejects duplicate phone within the same tenant with 409', async () => {
+    const { service, setCalls } = createService([
+      { ...baseDoc('5491111111111'), tenantId: 'tenant-1' },
+    ]);
+
+    await expect(
+      service.register('Duplicado', '+54 9 11 1111-1111', 'tenant-1'),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(setCalls).toHaveLength(0);
+  });
+
+  it('allows the same phone in a different tenant', async () => {
+    const { service, setCalls } = createService([
+      { ...baseDoc('5491111111111'), tenantId: 'tenant-1' },
+    ]);
+
+    await service.register('Cliente B', '5491111111111', 'tenant-2');
+
+    expect(setCalls).toHaveLength(1);
+    expect(setCalls[0].data.tenantId).toBe('tenant-2');
   });
 });

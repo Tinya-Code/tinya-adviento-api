@@ -82,6 +82,7 @@ export class AdminCampaignService {
       });
     }
 
+    const previousTotalDias = campaign.config?.calendario?.totalDias ?? 0;
     const nextConfig = mergeCampaignUpdate(campaign.config, candidateConfig);
     const incomingCalendario = candidateConfig['calendario'] as
       | { preset?: string }
@@ -105,22 +106,25 @@ export class AdminCampaignService {
 
     const totalDias = nextConfig.calendario?.totalDias ?? 0;
     const diasMap: Record<string, DayContent> = { ...(nextConfig.dias ?? {}) };
-    const missingDays: DayContent[] = [];
-    for (let day = 1; day <= totalDias; day += 1) {
-      const key = String(day);
-      if (!diasMap[key]) {
-        const placeholder: DayContent = {
-          day,
-          tipo: 'mensaje',
-          icono: '🎁',
-          titulo: `Sorpresa del día ${day}`,
-          texto: 'Configura la sorpresa de este día desde el panel.',
-        };
-        diasMap[key] = placeholder;
-        missingDays.push(placeholder);
+    const shouldBackfill =
+      (incomingCalendario?.preset !== undefined && totalDias > previousTotalDias) ||
+      Object.keys(diasMap).length === 0;
+    if (shouldBackfill && totalDias > 0) {
+      const startDay = incomingCalendario?.preset !== undefined && Object.keys(diasMap).length > 0
+        ? previousTotalDias + 1
+        : 1;
+      for (let day = Math.max(1, startDay); day <= totalDias; day += 1) {
+        const key = String(day);
+        if (!diasMap[key]) {
+          diasMap[key] = {
+            day,
+            tipo: 'mensaje',
+            icono: '🎁',
+            titulo: `Sorpresa del día ${day}`,
+            texto: 'Configura la sorpresa de este día desde el panel.',
+          };
+        }
       }
-    }
-    if (missingDays.length > 0) {
       nextConfig.dias = diasMap;
     }
 
@@ -148,25 +152,6 @@ export class AdminCampaignService {
       status: nextStatus,
       config: nextConfig,
     });
-
-    if (missingDays.length > 0) {
-      const daysRef = campaignRef.collection('days');
-      const existingSnap = await daysRef.get();
-      if (!existingSnap.empty) {
-        const existingIds = new Set(existingSnap.docs.map((d) => d.id));
-        const batch = this.firebaseService.firestore.batch();
-        let added = 0;
-        for (const day of missingDays) {
-          if (!existingIds.has(String(day.day))) {
-            batch.set(daysRef.doc(String(day.day)), day);
-            added += 1;
-          }
-        }
-        if (added > 0) {
-          await batch.commit();
-        }
-      }
-    }
 
     return updated;
   }
@@ -198,36 +183,21 @@ export class AdminCampaignService {
 
     const db = this.firebaseService.firestore;
     const campaignRef = db.collection('campaigns').doc(campaign.slug);
-    const daysRef = campaignRef.collection('days');
-    const daysSnap = await daysRef.get();
 
     const diasMap: Record<string, DayContent> = {
       ...campaign.config?.dias,
     };
     let updatedCount = 0;
-    const batch = db.batch();
 
-    if (!daysSnap.empty) {
-      for (const doc of daysSnap.docs) {
-        const day = doc.data() as DayContent;
-        if (day.tipo === 'cupon' && day.vence !== defaultDeadline) {
-          updatedCount += 1;
-          batch.update(doc.ref, { vence: defaultDeadline });
-          diasMap[String(day.day)] = { ...day, vence: defaultDeadline };
-        }
-      }
-    } else {
-      for (const [key, day] of Object.entries(diasMap)) {
-        if (day.tipo === 'cupon' && day.vence !== defaultDeadline) {
-          updatedCount += 1;
-          diasMap[key] = { ...day, vence: defaultDeadline };
-        }
+    for (const [key, day] of Object.entries(diasMap)) {
+      if (day.tipo === 'cupon' && day.vence !== defaultDeadline) {
+        updatedCount += 1;
+        diasMap[key] = { ...day, vence: defaultDeadline };
       }
     }
 
     if (updatedCount > 0) {
-      batch.update(campaignRef, { 'config.dias': diasMap });
-      await batch.commit();
+      await campaignRef.update({ 'config.dias': diasMap });
     }
 
     return { updated: updatedCount };

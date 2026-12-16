@@ -50,8 +50,12 @@ export class AdminUsersController {
   }
 
   @Get(':key')
-  getUser(@Param('key') key: string, @CurrentUser() user: SessionUser) {
-    return this.usersService.getUser(key, user);
+  getUser(
+    @Param('key') key: string,
+    @CurrentUser() user: SessionUser,
+    @Query('tenantId') tenantId?: string,
+  ) {
+    return this.usersService.getUser(key, user, tenantId);
   }
 
   @Put(':key')
@@ -59,13 +63,18 @@ export class AdminUsersController {
     @Param('key') key: string,
     @Body() dto: UpdateAdminUserDto,
     @CurrentUser() user: SessionUser,
+    @Query('tenantId') tenantId?: string,
   ) {
-    return this.usersService.updateUser(key, dto, user);
+    return this.usersService.updateUser(key, dto, user, tenantId);
   }
 
   @Delete(':key')
   @HttpCode(HttpStatus.NO_CONTENT)
-  deleteUser(@Param('key') key: string, @CurrentUser() user: SessionUser) {
-    return this.usersService.deleteUser(key, user);
+  deleteUser(
+    @Param('key') key: string,
+    @CurrentUser() user: SessionUser,
+    @Query('tenantId') tenantId?: string,
+  ) {
+    return this.usersService.deleteUser(key, user, tenantId);
   }
 }

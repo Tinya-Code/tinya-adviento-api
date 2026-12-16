@@ -27,8 +27,26 @@ describe('AuthController.loginByPhone', () => {
     const result = await controller.loginByPhone(dto);
 
     expect(authService.loginByPhone).toHaveBeenCalledTimes(1);
-    expect(authService.loginByPhone).toHaveBeenCalledWith('+5491123456789');
+    expect(authService.loginByPhone).toHaveBeenCalledWith('+5491123456789', {
+      campaignSlug: undefined,
+      tenantId: undefined,
+    });
     expect(result).toMatchObject({ token: 'session-token' });
+  });
+
+  it('forwards campaignSlug and tenantId to authService.loginByPhone', async () => {
+    const { controller, authService } = createController();
+    const dto = new LoginByPhoneDto();
+    dto.phone = '924932128';
+    dto.campaignSlug = 'mia-beauty';
+    dto.tenantId = 't_mia';
+
+    await controller.loginByPhone(dto);
+
+    expect(authService.loginByPhone).toHaveBeenCalledWith('924932128', {
+      campaignSlug: 'mia-beauty',
+      tenantId: 't_mia',
+    });
   });
 });
 
@@ -73,17 +91,19 @@ describe('AuthController.register', () => {
     expect(authService.register).toHaveBeenCalledWith('Pedro', '924932128', 'tenant-2');
   });
 
-  it('passes no tenant when a superadmin omits the query param', async () => {
+  it('rejects missing tenant when a superadmin omits ?tenantId (400)', () => {
     const { controller, authService } = createController();
 
-    await controller.register(dto as any, {
-      id: 's1',
-      email: 's@x.com',
-      name: 'Super',
-      role: 'superadmin',
-    });
+    expect(() =>
+      controller.register(dto as any, {
+        id: 's1',
+        email: 's@x.com',
+        name: 'Super',
+        role: 'superadmin',
+      }),
+    ).toThrow(/tenantId is required/);
 
-    expect(authService.register).toHaveBeenCalledWith('Pedro', '924932128', undefined);
+    expect(authService.register).not.toHaveBeenCalled();
   });
 });
 

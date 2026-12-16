@@ -42,16 +42,7 @@ export class AdminDaysService {
       requestedTenantId,
     );
 
-    const snap = await this.firebaseService.firestore
-      .collection('campaigns')
-      .doc(campaign.slug)
-      .collection('days')
-      .get();
-
-    const days = !snap.empty
-      ? snap.docs.map((d) => d.data() as DayContent)
-      : Object.values(campaign.config?.dias ?? {});
-
+    const days = Object.values(campaign.config?.dias ?? {});
     const totalDias = campaign.config?.calendario?.totalDias ?? 0;
     const visible = totalDias > 0 ? days.filter((d) => d.day <= totalDias) : days;
     return visible.sort((a, b) => a.day - b.day);
@@ -69,6 +60,11 @@ export class AdminDaysService {
       requestedTenantId,
     );
 
+    const fromConfig = campaign.config?.dias?.[String(dayNum)];
+    if (fromConfig) {
+      return fromConfig;
+    }
+
     const doc = await this.firebaseService.firestore
       .collection('campaigns')
       .doc(campaign.slug)
@@ -78,11 +74,6 @@ export class AdminDaysService {
 
     if (doc.exists) {
       return doc.data() as DayContent;
-    }
-
-    const fromConfig = campaign.config?.dias?.[String(dayNum)];
-    if (fromConfig) {
-      return fromConfig;
     }
 
     throw new AdminHttpException({
@@ -105,9 +96,8 @@ export class AdminDaysService {
     const db = this.firebaseService.firestore;
     const campaignRef = db.collection('campaigns').doc(campaign.slug);
     const dayRef = campaignRef.collection('days').doc(String(dto.day));
-    const existing = await dayRef.get();
 
-    if (existing.exists || campaign.config?.dias?.[String(dto.day)]) {
+    if (campaign.config?.dias?.[String(dto.day)]) {
       throw new AdminHttpException({
         status: HttpStatus.BAD_REQUEST,
         message: `Day ${dto.day} already exists`,
@@ -116,10 +106,10 @@ export class AdminDaysService {
 
     const dayContent = stripUndefined(dto) as DayContent;
     const batch = db.batch();
-    batch.set(dayRef, dayContent);
     batch.update(campaignRef, {
       [`config.dias.${dto.day}`]: dayContent,
     });
+    batch.delete(dayRef);
     await batch.commit();
 
     return dayContent;
@@ -148,10 +138,13 @@ export class AdminDaysService {
     const db = this.firebaseService.firestore;
     const campaignRef = db.collection('campaigns').doc(campaign.slug);
     const dayRef = campaignRef.collection('days').doc(String(dayNum));
-    const existingSnap = await dayRef.get();
-    const existing = existingSnap.exists
-      ? (existingSnap.data() as DayContent)
-      : campaign.config?.dias?.[String(dayNum)];
+    let existing = campaign.config?.dias?.[String(dayNum)];
+    if (!existing) {
+      const existingSnap = await dayRef.get();
+      if (existingSnap.exists) {
+        existing = existingSnap.data() as DayContent;
+      }
+    }
 
     if (!existing) {
       throw new AdminHttpException({
@@ -167,10 +160,10 @@ export class AdminDaysService {
     }) as DayContent;
 
     const batch = db.batch();
-    batch.set(dayRef, updated);
     batch.update(campaignRef, {
       [`config.dias.${dayNum}`]: updated,
     });
+    batch.delete(dayRef);
     await batch.commit();
 
     return updated;
@@ -191,6 +184,16 @@ export class AdminDaysService {
     const db = this.firebaseService.firestore;
     const campaignRef = db.collection('campaigns').doc(campaign.slug);
     const dayRef = campaignRef.collection('days').doc(String(dayNum));
+
+    if (!campaign.config?.dias?.[String(dayNum)]) {
+      const legacySnap = await dayRef.get();
+      if (!legacySnap.exists) {
+        throw new AdminHttpException({
+          status: HttpStatus.NOT_FOUND,
+          message: `Day ${dayNum} not found`,
+        });
+      }
+    }
 
     const batch = db.batch();
     batch.delete(dayRef);

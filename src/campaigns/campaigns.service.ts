@@ -117,9 +117,9 @@ export class CampaignsService {
         ? (((opensSnap.data() as { days?: number[] }).days ?? []) as number[])
         : [];
 
-      const dayContent: DayContent | undefined = daySubSnap.exists
-        ? (daySubSnap.data() as DayContent)
-        : campaignDoc.config?.dias?.[String(day)];
+      const dayContent: DayContent | undefined =
+        campaignDoc.config?.dias?.[String(day)] ??
+        (daySubSnap.exists ? (daySubSnap.data() as DayContent) : undefined);
 
       let coupon: PublicCoupon | undefined;
 

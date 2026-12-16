@@ -29,14 +29,18 @@ function createService(docs: Array<{ id: string; data: () => Record<string, unkn
       constraints.push({ field, op, value });
       return query;
     }),
-    get: async () => ({
-      docs: docs.filter((d) => {
+    get: async () => {
+      const matched = docs.filter((d) => {
         const row = d.data();
-        return constraints.every((c) =>
-          c.op === '==' ? row[c.field] === c.value : true,
-        );
-      }),
-    }),
+        return constraints.every((c) => {
+          if (c.op === '==') return row[c.field] === c.value;
+          if (c.op === 'in') return Array.isArray(c.value) && c.value.includes(row[c.field]);
+          return true;
+        });
+      });
+      constraints.length = 0;
+      return { docs: matched };
+    },
   };
   const where = query.where;
   const store = new Map(docs.map((d) => [d.id, { ...d.data() }]));
@@ -232,6 +236,17 @@ describe('AdminUsersService.updateUser', () => {
       service.updateUser('u1', { name: 'X' }, adminWith('tenant-1')),
     ).rejects.toMatchObject({ status: HttpStatus.FORBIDDEN });
   });
+
+  it('rejects duplicate phone within the same tenant on update (409)', async () => {
+    const { service } = createService([
+      { id: 'u1', data: () => ({ ...ANA, phone: '911111111', tenantId: 'tenant-1' }) },
+      { id: 'u2', data: () => ({ ...ANA, phone: '922222222', tenantId: 'tenant-1' }) },
+    ]);
+
+    await expect(
+      service.updateUser('u1', { phone: '922222222' }, adminWith('tenant-1')),
+    ).rejects.toMatchObject({ status: HttpStatus.CONFLICT });
+  });
 });
 
 describe('AdminUsersService.getUser', () => {
@@ -275,6 +290,16 @@ describe('AdminUsersService.getUser', () => {
     const result = await service.getUser('u1', adminWith('tenant-1'));
 
     expect(result.id).toBe('u1');
+  });
+
+  it('hides user of another tenant when superadmin supplies ?tenantId=', async () => {
+    const { service } = createService([
+      { id: 'u1', data: () => ({ ...ANA, tenantId: 'tenant-2' }) },
+    ]);
+
+    await expect(
+      service.getUser('u1', SUPERADMIN, 'tenant-1'),
+    ).rejects.toMatchObject({ status: HttpStatus.NOT_FOUND });
   });
 });
 
