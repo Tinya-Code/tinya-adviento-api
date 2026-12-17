@@ -226,4 +226,59 @@ describe('CouponsService', () => {
       service.getCouponByCode('EN-08-K3F9-7QX2M', 'u_intruso'),
     ).rejects.toThrow(ForbiddenException);
   });
+
+  it('attaches businessName and campaignSlug on getCouponByCode when matching campaign exists', async () => {
+    const couponDoc = {
+      code: 'EN-08-K3F9-7QX2M',
+      campaignId: 'c_1',
+      day: 8,
+      status: 'issued',
+      clientId: 'u_1',
+      validFrom: '2026-12-08',
+      validUntil: '2099-12-31',
+      titulo: 'Café',
+      beneficio: 'Gratis',
+      issuedAt: '2026-12-08T10:00:00Z',
+    };
+    const firestore = {
+      collection: vi.fn((name: string) => {
+        if (name === 'coupons') {
+          return {
+            doc: vi.fn().mockReturnValue({
+              get: vi.fn().mockResolvedValue({
+                exists: true,
+                data: () => couponDoc,
+              }),
+            }),
+          };
+        }
+        return {
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockReturnValue({
+              get: vi.fn().mockResolvedValue({
+                empty: false,
+                docs: [
+                  {
+                    data: () => ({
+                      id: 'c_1',
+                      slug: 'cafe-sol',
+                      config: { negocio: { nombre: 'Café Sol' } },
+                    }),
+                  },
+                ],
+              }),
+            }),
+          }),
+        };
+      }),
+    };
+    const service = new CouponsService(
+      { firestore } as unknown as FirebaseService,
+    );
+
+    const result = await service.getCouponByCode('EN-08-K3F9-7QX2M', 'u_1');
+
+    expect(result.businessName).toBe('Café Sol');
+    expect(result.campaignSlug).toBe('cafe-sol');
+  });
 });

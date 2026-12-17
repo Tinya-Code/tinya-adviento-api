@@ -34,9 +34,32 @@ export interface OpenDayResponse {
 export class CampaignsService {
   constructor(private readonly firebaseService: FirebaseService) {}
 
+  private async isTenantSuspended(tenantId?: string): Promise<boolean> {
+    if (!tenantId) {
+      return false;
+    }
+    const tenantsCol = this.firebaseService.firestore.collection(
+      'tenants',
+    ) as {
+      doc?: (id: string) => {
+        get: () => Promise<{ exists: boolean; data: () => unknown }>;
+      };
+    };
+    if (typeof tenantsCol?.doc !== 'function') {
+      return false;
+    }
+    const snap = await tenantsCol.doc(tenantId).get();
+    if (!snap?.exists) {
+      return false;
+    }
+    const status = (snap.data() as { status?: unknown } | undefined)?.status;
+    return status === 'suspended';
+  }
+
   /**
    * Public business directory (`GET /public/campaigns`, multi-tenant-links S3):
-   * returns only `status === 'live'` campaigns with their public slug, name and logo.
+   * returns only `status === 'live'` campaigns with their public slug, name and logo,
+   * excluding suspended tenants.
    */
   async listLiveCampaigns(): Promise<PublicCampaignSummary[]> {
     const snap = await this.firebaseService.firestore
@@ -44,9 +67,37 @@ export class CampaignsService {
       .where('status', '==', 'live')
       .get();
 
-    return snap.docs
+    const liveCampaigns = snap.docs
       .map((doc) => doc.data() as CampaignDocument)
-      .filter((c) => c.status === 'live' && typeof c.slug === 'string' && c.slug.trim() !== '')
+      .filter(
+        (c) =>
+          c.status === 'live' &&
+          typeof c.slug === 'string' &&
+          c.slug.trim() !== '',
+      );
+
+    const uniqueTenantIds = Array.from(
+      new Set(
+        liveCampaigns
+          .map((c) => c.tenantId?.trim())
+          .filter((tid): tid is string => Boolean(tid)),
+      ),
+    );
+    const suspendedChecks = await Promise.all(
+      uniqueTenantIds.map(
+        async (tid) => [tid, await this.isTenantSuspended(tid)] as const,
+      ),
+    );
+    const suspendedTenantIds = new Set(
+      suspendedChecks
+        .filter(([, suspended]) => suspended)
+        .map(([tid]) => tid),
+    );
+
+    return liveCampaigns
+      .filter(
+        (c) => !c.tenantId || !suspendedTenantIds.has(c.tenantId.trim()),
+      )
       .map((c) => {
         const negocio = c.config?.negocio as
           | { nombre?: unknown; logo?: unknown }
@@ -74,6 +125,10 @@ export class CampaignsService {
   ): Promise<PublicCampaignResponse> {
     const campaignDoc = await this.findCampaignBySlug(slug);
     if (!campaignDoc) {
+      throw new NotFoundException('Campaign not found');
+    }
+
+    if (await this.isTenantSuspended(campaignDoc.tenantId)) {
       throw new NotFoundException('Campaign not found');
     }
 

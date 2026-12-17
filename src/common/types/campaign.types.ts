@@ -174,6 +174,8 @@ export interface CouponDocument {
 export interface PublicCoupon {
   code: string;
   campaignId: string;
+  businessName?: string;
+  campaignSlug?: string;
   day: number;
   status: CouponStatus;
   validFrom: string;

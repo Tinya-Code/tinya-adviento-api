@@ -14,7 +14,7 @@ async function bootstrap() {
   );
 
   app.setGlobalPrefix('api/v1');
-  app.enableCors();
+  app.enableCors({ exposedHeaders: ['X-Renewed-Token'] });
   app.useGlobalFilters(new GlobalExceptionFilter());
   app.useGlobalPipes(globalValidationPipe);
 

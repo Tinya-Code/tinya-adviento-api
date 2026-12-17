@@ -19,6 +19,8 @@ export class RenewedTokenInterceptor implements NestInterceptor {
           return body;
         }
 
+        response.setHeader?.('X-Renewed-Token', renewedToken);
+
         if (
           body !== null &&
           typeof body === 'object' &&

@@ -243,4 +243,95 @@ describe('CampaignsService.listLiveCampaigns (multi-tenant-links S3)', () => {
       { slug: 'zeta', nombre: 'Zeta Café', logo: '☕' },
     ]);
   });
+
+  it('excludes live campaigns whose tenant is suspended', async () => {
+    const docs = [
+      {
+        slug: 'activo',
+        status: 'live',
+        tenantId: 't_active',
+        config: { negocio: { nombre: 'Activo Café', logo: '☕' } },
+      },
+      {
+        slug: 'suspendido',
+        status: 'live',
+        tenantId: 't_suspended',
+        config: { negocio: { nombre: 'Suspendido Shop', logo: '🛑' } },
+      },
+      {
+        slug: 'legacy',
+        status: 'live',
+        config: { negocio: { nombre: 'Legacy Biz', logo: '🎄' } },
+      },
+    ];
+    const tenants: Record<string, { status: string }> = {
+      t_active: { status: 'active' },
+      t_suspended: { status: 'suspended' },
+    };
+    const firestore = {
+      collection: vi.fn((name: string) => {
+        if (name === 'campaigns') {
+          return {
+            where: vi.fn().mockReturnValue({
+              get: vi.fn().mockResolvedValue({
+                docs: docs.map((d) => ({ data: () => d })),
+              }),
+            }),
+          };
+        }
+        return {
+          doc: vi.fn((id: string) => ({
+            get: vi.fn().mockResolvedValue({
+              exists: Boolean(tenants[id]),
+              data: () => tenants[id],
+            }),
+          })),
+        };
+      }),
+    };
+    const service = new CampaignsService({ firestore } as unknown as FirebaseService);
+
+    const list = await service.listLiveCampaigns();
+
+    expect(list).toEqual([
+      { slug: 'activo', nombre: 'Activo Café', logo: '☕' },
+      { slug: 'legacy', nombre: 'Legacy Biz', logo: '🎄' },
+    ]);
+  });
+
+  it('throws NotFoundException on getPublicCampaignBySlug when tenant is suspended', async () => {
+    const firestore = {
+      collection: vi.fn((name: string) => {
+        if (name === 'campaigns') {
+          return {
+            doc: vi.fn().mockReturnValue({
+              get: vi.fn().mockResolvedValue({
+                exists: true,
+                data: () => ({
+                  id: 'c1',
+                  slug: 'suspendido',
+                  status: 'live',
+                  tenantId: 't_suspended',
+                  config: FULL_CONFIG,
+                }),
+              }),
+            }),
+          };
+        }
+        return {
+          doc: vi.fn().mockReturnValue({
+            get: vi.fn().mockResolvedValue({
+              exists: true,
+              data: () => ({ status: 'suspended' }),
+            }),
+          }),
+        };
+      }),
+    };
+    const service = new CampaignsService({ firestore } as unknown as FirebaseService);
+
+    await expect(
+      service.getPublicCampaignBySlug('suspendido'),
+    ).rejects.toThrow('Campaign not found');
+  });
 });

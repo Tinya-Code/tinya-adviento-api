@@ -6,7 +6,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { CouponDocument, PublicCoupon } from '../common/types/campaign.types.js';
+import {
+  CampaignDocument,
+  CouponDocument,
+  PublicCoupon,
+} from '../common/types/campaign.types.js';
 import { isExpiredInLima, nowIsoUtc } from '../common/utils/date.util.js';
 import { FirebaseService } from '../firebase/firebase.service.js';
 import { isValidCouponCodeFormat, toPublicCoupon } from './coupon-code.util.js';
@@ -19,6 +23,55 @@ export interface RedeemCouponOptions {
 @Injectable()
 export class CouponsService {
   constructor(private readonly firebaseService: FirebaseService) {}
+
+  private async enrichWithBusinessInfo(
+    coupon: PublicCoupon,
+  ): Promise<PublicCoupon> {
+    const campaignsCol = this.firebaseService.firestore.collection(
+      'campaigns',
+    ) as {
+      where?: (
+        field: string,
+        op: string,
+        val: unknown,
+      ) => {
+        limit: (n: number) => {
+          get: () => Promise<{
+            empty: boolean;
+            docs: Array<{ data: () => unknown }>;
+          }>;
+        };
+      };
+    };
+    if (typeof campaignsCol?.where !== 'function') {
+      return coupon;
+    }
+
+    const snap = await campaignsCol
+      .where('id', '==', coupon.campaignId)
+      .limit(1)
+      .get();
+    if (snap.empty) {
+      return coupon;
+    }
+
+    const campaign = snap.docs[0].data() as CampaignDocument;
+    const rawName = campaign.config?.negocio?.['nombre'];
+    const businessName =
+      typeof rawName === 'string' && rawName.trim() !== ''
+        ? rawName.trim()
+        : undefined;
+    const campaignSlug =
+      typeof campaign.slug === 'string' && campaign.slug.trim() !== ''
+        ? campaign.slug.trim()
+        : undefined;
+
+    return {
+      ...coupon,
+      ...(businessName ? { businessName } : {}),
+      ...(campaignSlug ? { campaignSlug } : {}),
+    };
+  }
 
   /**
    * Reads a coupon by code. The client endpoint is owner-only (S3): staff
@@ -43,7 +96,7 @@ export class CouponsService {
       throw new ForbiddenException('Coupon does not belong to this client');
     }
 
-    return toPublicCoupon(data);
+    return this.enrichWithBusinessInfo(toPublicCoupon(data));
   }
 
   async getWalletCoupons(
@@ -73,7 +126,7 @@ export class CouponsService {
     const db = this.firebaseService.firestore;
     const docRef = db.collection('coupons').doc(code);
 
-    return db.runTransaction(async (tx) => {
+    const redeemed = await db.runTransaction(async (tx) => {
       const snapshot = await tx.get(docRef);
       if (!snapshot.exists) {
         throw new NotFoundException('Coupon not found');
@@ -119,5 +172,7 @@ export class CouponsService {
         redeemedBy,
       });
     });
+
+    return this.enrichWithBusinessInfo(redeemed);
   }
 }
