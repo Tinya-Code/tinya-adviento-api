@@ -10,6 +10,7 @@
     "build": "nest build",
     "seed": "nest build && node dist/seed/seed.cli.js",
     "deploy": "nest deploy",
+    "deploy:indexes": "firebase deploy --only firestore:indexes --project tinya-adviento",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
