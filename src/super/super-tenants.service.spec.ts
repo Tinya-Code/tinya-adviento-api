@@ -1,3 +1,4 @@
+import { HttpException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { FirebaseService } from '../firebase/firebase.service.js';
 import { SuperTenantsService } from './super-tenants.service.js';
@@ -211,5 +212,79 @@ describe('SuperTenantsService.createTenant explicit id & slug', () => {
     const generatedSlug = campaignDoc.mock.calls[0][0] as string;
     expect(generatedSlug).toContain('cafe-sol');
     expect(campaignSet).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SuperTenantsService.deleteTenant logical delete (S6)', () => {
+  function createDeleteService(existing = true) {
+    const set = vi.fn(async () => undefined);
+    const docDelete = vi.fn(async () => undefined);
+    const docRef = {
+      id: 't_cafe',
+      set,
+      delete: docDelete,
+      get: async () => ({
+        exists: existing,
+        data: () => ({
+          name: 'Café Norte',
+          status: 'active',
+          createdAt: '2026-01-01T00:00:00.000Z',
+        }),
+      }),
+    };
+    const tenantsCollection = { doc: vi.fn(() => docRef) };
+    // Any collection resolves to the tenants mock: a cascade or guard query
+    // (users/campaigns) would blow up on `.where`, failing these tests.
+    const firestore = { collection: vi.fn(() => tenantsCollection) };
+    const service = new SuperTenantsService(
+      { firestore } as unknown as FirebaseService,
+    );
+    return { service, set, docDelete, firestore };
+  }
+
+  it('marks the tenant as suspended instead of deleting it (S6)', async () => {
+    const { service, set, docDelete, firestore } = createDeleteService();
+
+    await service.deleteTenant('t_cafe');
+
+    expect(set).toHaveBeenCalledWith({ status: 'suspended' }, { merge: true });
+    expect(docDelete).not.toHaveBeenCalled();
+    // No cross-collection cascade and no active-admin/campaign guard: the
+    // document survives, so nothing else needs checking before the update.
+    expect(firestore.collection).not.toHaveBeenCalledWith('users');
+    expect(firestore.collection).not.toHaveBeenCalledWith('campaigns');
+  });
+
+  it('is idempotent: a second delete keeps the tenant suspended (S6)', async () => {
+    const { service, set } = createDeleteService();
+
+    await service.deleteTenant('t_cafe');
+    await service.deleteTenant('t_cafe');
+
+    expect(set).toHaveBeenCalledTimes(2);
+  });
+
+  it('reverts through updateTenant with status=active (S6)', async () => {
+    const { service, set } = createDeleteService();
+
+    await service.deleteTenant('t_cafe');
+    const record = await service.updateTenant('t_cafe', { status: 'active' });
+
+    expect(record.status).toBe('active');
+    expect(set).toHaveBeenLastCalledWith({
+      id: 't_cafe',
+      name: 'Café Norte',
+      status: 'active',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+  });
+
+  it('still answers 404 for an unknown tenant (S6)', async () => {
+    const { service, set } = createDeleteService(false);
+
+    const error = await service.deleteTenant('t_404').catch((e: unknown) => e);
+
+    expect((error as HttpException).getStatus()).toBe(404);
+    expect(set).not.toHaveBeenCalled();
   });
 });

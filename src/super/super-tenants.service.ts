@@ -174,8 +174,14 @@ export class SuperTenantsService {
     };
   }
 
+  /**
+   * S6 logical delete: flag the tenant as `suspended` instead of removing
+   * the document. Data survives (users, campaign, coupons stay attached),
+   * there is no cross-collection cascade to fail halfway, and the previous
+   * active-admin/campaign 409 guard is gone by construction — nothing is
+   * destroyed. Reversible with `PATCH :key { status: 'active' }`.
+   */
   async deleteTenant(key: string): Promise<void> {
-    const db = this.firebaseService.firestore;
     const docRef = this.collection.doc(key);
     const existing = await docRef.get();
     if (!existing.exists) {
@@ -185,23 +191,6 @@ export class SuperTenantsService {
       });
     }
 
-    const [activeAdminsSnap, campaignsSnap] = await Promise.all([
-      db
-        .collection('users')
-        .where('tenantId', '==', key)
-        .where('active', '==', true)
-        .limit(1)
-        .get(),
-      db.collection('campaigns').where('tenantId', '==', key).limit(1).get(),
-    ]);
-
-    if (!activeAdminsSnap.empty || !campaignsSnap.empty) {
-      throw new AdminHttpException({
-        status: HttpStatus.CONFLICT,
-        message: 'Tenant cannot be deleted while it has active admins or a campaign',
-      });
-    }
-
-    await docRef.delete();
+    await docRef.set({ status: 'suspended' }, { merge: true });
   }
 }
