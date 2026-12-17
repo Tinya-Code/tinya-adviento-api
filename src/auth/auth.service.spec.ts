@@ -11,7 +11,7 @@ function baseDoc(phone: string) {
     name: 'Cliente Test',
     phone,
     role: 'usuario' as const,
-    active: true,
+    status: 'active',
   };
 }
 

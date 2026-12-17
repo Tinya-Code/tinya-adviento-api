@@ -10,6 +10,7 @@ function createController() {
     getUser: vi.fn(),
     updateUser: vi.fn(),
     deleteUser: vi.fn(),
+    destroyUser: vi.fn(),
   } as unknown as AdminUsersService;
   const controller = new AdminUsersController(adminUsersService);
   return { controller, adminUsersService };
@@ -21,7 +22,7 @@ describe('AdminUsersController', () => {
   it('delegates to adminUsersService.listUsers with the session caller', async () => {
     const { controller, adminUsersService } = createController();
     const expected = [
-      { id: 'u1', name: 'Ana', phone: '+5491111111111', role: 'usuario', active: true },
+      { id: 'u1', name: 'Ana', phone: '+5491111111111', role: 'usuario', status: 'active' },
     ];
     adminUsersService.listUsers.mockResolvedValue(expected);
 
@@ -56,7 +57,7 @@ describe('AdminUsersController', () => {
       name: 'Ana',
       phone: '+5491111111111',
       role: 'usuario' as const,
-      active: true,
+      status: 'active',
     };
     adminUsersService.getUser.mockResolvedValue(row);
 
@@ -74,7 +75,7 @@ describe('AdminUsersController', () => {
       name: 'Ana Updated',
       phone: '549112345678',
       role: 'usuario' as const,
-      active: true,
+      status: 'active',
     };
     adminUsersService.updateUser.mockResolvedValue(updated);
 
@@ -121,7 +122,7 @@ describe('AdminUsersController', () => {
       name: 'Ana Patched',
       phone: '549112345678',
       role: 'usuario' as const,
-      active: true,
+      status: 'active',
     };
     adminUsersService.updateUser.mockResolvedValue(updated);
 
@@ -150,6 +151,17 @@ describe('AdminUsersController', () => {
 
     expect(adminUsersService.deleteUser).toHaveBeenCalledOnce();
     expect(adminUsersService.deleteUser).toHaveBeenCalledWith('u1', caller, 'tenant-1');
+    expect(result).toBeUndefined();
+  });
+
+  it('destroys a client user by key (permanent delete)', async () => {
+    const { controller, adminUsersService } = createController();
+    adminUsersService.destroyUser.mockResolvedValue(undefined);
+
+    const result = await controller.destroyUser('u1', caller, 'tenant-1');
+
+    expect(adminUsersService.destroyUser).toHaveBeenCalledOnce();
+    expect(adminUsersService.destroyUser).toHaveBeenCalledWith('u1', caller, 'tenant-1');
     expect(result).toBeUndefined();
   });
 });

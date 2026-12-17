@@ -40,7 +40,7 @@ function createService(options: MockOptions = {}) {
             name: 'Existing Admin',
             role: 'admin',
             tenantId: TENANT_ID,
-            active: true,
+            status: 'active',
           }),
         }),
       }),
@@ -170,7 +170,7 @@ describe('AdminProvisioningService.ensureAdmin', () => {
     const result = await service.ensureAdmin(INPUT);
 
     expect(set).toHaveBeenCalledWith(
-      expect.objectContaining({ email: EMAIL, active: true }),
+      expect.objectContaining({ email: EMAIL, status: 'active' }),
     );
     expect(result.createdAuthUser).toBe(false);
     expect(result.documentWritten).toBe(true);

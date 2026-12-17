@@ -72,4 +72,11 @@ export class SuperAdminsController {
   deactivateAdmin(@Param('key') key: string) {
     return this.adminsService.deactivateAdmin(key);
   }
+
+  /** S8 permanent delete: Firestore document + Firebase Auth user. */
+  @Post(':key/actions/destroy')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  destroyAdmin(@Param('key') key: string) {
+    return this.adminsService.destroyAdmin(key);
+  }
 }

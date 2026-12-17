@@ -58,7 +58,7 @@ function createSeedWithExistingTenant(
     uid: `uid-${input.role}`,
     createdAuthUser: true,
     documentWritten: true,
-    userDoc: { ...input, active: true },
+    userDoc: { ...input, status: 'active' },
   }));
 
   const collections = {
@@ -189,7 +189,7 @@ function createSeedWithMissingTenant() {
     uid: `uid-${input.role}`,
     createdAuthUser: true,
     documentWritten: true,
-    userDoc: { ...input, active: true },
+    userDoc: { ...input, status: 'active' },
   }));
 
   const createTenant = vi.fn(

@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Param,
   Patch,
+  Post,
   Put,
   Query,
   UseFilters,
@@ -94,5 +95,16 @@ export class AdminUsersController {
     @Query('tenantId') tenantId?: string,
   ) {
     return this.usersService.deleteUser(key, user, tenantId);
+  }
+
+  /** S8 permanent delete: Firestore document only (no Auth identity exists for client users). */
+  @Post(':key/actions/destroy')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  destroyUser(
+    @Param('key') key: string,
+    @CurrentUser() user: SessionUser,
+    @Query('tenantId') tenantId?: string,
+  ) {
+    return this.usersService.destroyUser(key, user, tenantId);
   }
 }

@@ -9,7 +9,7 @@ export interface UserDocument {
   phone?: string;
   role: UserRole;
   tenantId?: string;
-  active: boolean;
+  status: 'active' | 'suspended';
   passwordHash?: string;
 }
 
@@ -34,7 +34,7 @@ export class IdentityResolutionService {
     }
 
     const data = snapshot.data() as UserDocument;
-    if (data.active === false) {
+    if (data.status === 'suspended') {
       throw new AdminHttpException({
         status: HttpStatus.FORBIDDEN,
         message: 'User account is deactivated',

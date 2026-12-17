@@ -160,7 +160,7 @@ export class AuthService {
       phone: normalizedPhone,
       role: 'usuario',
       ...(tenantId ? { tenantId } : {}),
-      active: true,
+      status: 'active',
     };
 
     await usersRef.doc(uid).set(userDoc);

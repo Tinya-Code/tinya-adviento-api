@@ -106,7 +106,7 @@ export class AdminProvisioningService {
         name: displayName,
         role: input.role,
         tenantId: input.tenantId,
-        active: true,
+        status: 'active',
         passwordHash: hashPassword(input.password),
       };
 

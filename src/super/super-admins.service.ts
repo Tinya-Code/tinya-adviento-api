@@ -18,7 +18,7 @@ export interface AdminUserResponse {
   name?: string;
   role: UserRole;
   tenantId?: string;
-  active: boolean;
+  status: 'active' | 'suspended';
   /**
    * Present only on create, and only when the password was auto-generated:
    * the single opportunity to hand the credential to the caller. Never stored
@@ -132,7 +132,7 @@ export class SuperAdminsService {
       ...(dto.name !== undefined ? { name: dto.name } : {}),
       ...(dto.role !== undefined ? { role: dto.role } : {}),
       ...(dto.tenantId !== undefined ? { tenantId: dto.tenantId } : {}),
-      ...(dto.active !== undefined ? { active: dto.active } : {}),
+      ...(dto.status !== undefined ? { status: dto.status } : {}),
       ...(passwordHash !== undefined ? { passwordHash } : {}),
     };
 
@@ -170,8 +170,28 @@ export class SuperAdminsService {
       });
     }
 
-    await docRef.update({ active: false });
+    await docRef.update({ status: 'suspended' });
     await this.firebaseService.auth.revokeRefreshTokens(uid);
+  }
+
+  /**
+   * S8 permanent delete: removes the Firestore document and the Firebase Auth
+   * user. Super-admin docs are written at `users/{uid}` by `AdminProvisioningService`
+   * with the Auth uid as the document id, so the auth identity is resolvable
+   * from the document itself.
+   */
+  async destroyAdmin(uid: string): Promise<void> {
+    const docRef = this.usersCollection.doc(uid);
+    const existing = await docRef.get();
+    if (!existing.exists) {
+      throw new AdminHttpException({
+        status: HttpStatus.NOT_FOUND,
+        message: 'Admin user not found',
+      });
+    }
+
+    await docRef.delete();
+    await this.firebaseService.auth.deleteUser(uid);
   }
 
   private toAdminUserResponse(
@@ -184,7 +204,8 @@ export class SuperAdminsService {
       ...(doc.name ? { name: doc.name } : {}),
       role: doc.role,
       ...(doc.tenantId ? { tenantId: doc.tenantId } : {}),
-      active: doc.active,
+      // Legacy docs without `status` read as active — no migration script.
+      status: doc.status ?? 'active',
     };
   }
 }

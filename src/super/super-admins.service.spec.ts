@@ -10,9 +10,13 @@ const UID = 'uid-1';
 
 function createService() {
   const set = vi.fn(async () => undefined);
+  const updateDoc = vi.fn(async () => undefined);
+  const deleteDoc = vi.fn(async () => undefined);
   const createUser = vi.fn(async () => ({ uid: UID }));
   const setCustomUserClaims = vi.fn(async () => undefined);
   const updateUser = vi.fn(async () => undefined);
+  const revokeRefreshTokens = vi.fn(async () => undefined);
+  const deleteAuthUser = vi.fn(async () => undefined);
 
   const collections: Record<string, unknown> = {
     tenants: {
@@ -26,6 +30,8 @@ function createService() {
     users: {
       doc: () => ({
         set,
+        update: updateDoc,
+        delete: deleteDoc,
         get: async () => ({
           exists: true,
           data: () => ({
@@ -33,7 +39,7 @@ function createService() {
             name: 'Admin',
             role: 'admin',
             tenantId: TENANT_ID,
-            active: true,
+            status: 'active',
           }),
         }),
       }),
@@ -47,7 +53,7 @@ function createService() {
                 name: 'Admin',
                 role: 'admin',
                 tenantId: TENANT_ID,
-                active: true,
+                status: 'active',
               }),
             },
           ],
@@ -69,7 +75,13 @@ function createService() {
     firestore: {
       collection: vi.fn((name: string) => collections[name]),
     },
-    auth: { createUser, setCustomUserClaims, updateUser },
+    auth: {
+      createUser,
+      setCustomUserClaims,
+      updateUser,
+      revokeRefreshTokens,
+      deleteUser: deleteAuthUser,
+    },
   } as unknown as FirebaseService;
 
   return {
@@ -78,9 +90,13 @@ function createService() {
       new AdminProvisioningService(firebaseService),
     ),
     set,
+    updateDoc,
+    deleteDoc,
     createUser,
     setCustomUserClaims,
     updateUser,
+    revokeRefreshTokens,
+    deleteAuthUser,
   };
 }
 
@@ -151,5 +167,30 @@ describe('SuperAdminsService.createAdmin password handling', () => {
     expect(updateUser).not.toHaveBeenCalled();
     const written = set.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(written).not.toHaveProperty('passwordHash');
+  });
+});
+
+describe('SuperAdminsService.deactivateAdmin (S8 soft delete)', () => {
+  it('writes status=suspended and revokes refresh tokens', async () => {
+    const { service, updateDoc, revokeRefreshTokens } = createService();
+
+    await service.deactivateAdmin(UID);
+
+    expect(updateDoc).toHaveBeenCalledOnce();
+    expect(updateDoc).toHaveBeenCalledWith({ status: 'suspended' });
+    expect(revokeRefreshTokens).toHaveBeenCalledOnce();
+    expect(revokeRefreshTokens).toHaveBeenCalledWith(UID);
+  });
+});
+
+describe('SuperAdminsService.destroyAdmin (S8 permanent delete)', () => {
+  it('deletes the Firestore document and the Firebase Auth user, 204-shaped', async () => {
+    const { service, deleteDoc, deleteAuthUser } = createService();
+
+    await service.destroyAdmin(UID);
+
+    expect(deleteDoc).toHaveBeenCalledOnce();
+    expect(deleteAuthUser).toHaveBeenCalledOnce();
+    expect(deleteAuthUser).toHaveBeenCalledWith(UID);
   });
 });

@@ -1,5 +1,4 @@
 import {
-  IsBoolean,
   IsEmail,
   IsIn,
   IsOptional,
@@ -57,6 +56,6 @@ export class UpdateSuperAdminDto {
   tenantId?: string;
 
   @IsOptional()
-  @IsBoolean()
-  active?: boolean;
+  @IsIn(['active', 'suspended'])
+  status?: 'active' | 'suspended';
 }

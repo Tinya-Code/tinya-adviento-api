@@ -12,7 +12,7 @@ export interface ClientUserResponse {
   name: string;
   phone: string;
   role: UserRole;
-  active: boolean;
+  status: 'active' | 'suspended';
 }
 
 /** Caller scope constraining every client-user operation (S4). */
@@ -123,7 +123,8 @@ export class AdminUsersService {
       name: doc.name ?? '',
       phone: doc.phone ?? '',
       role: doc.role,
-      active: doc.active,
+      // Legacy docs without `status` read as active — no migration script.
+      status: doc.status ?? 'active',
     };
   }
 
@@ -176,11 +177,38 @@ export class AdminUsersService {
       name: dto.name ?? current.name,
       phone: dto.phone !== undefined ? dto.phone.replace(/\D/g, '') : current.phone,
       role: current.role,
-      active: current.active,
+      status: current.status,
     };
   }
 
   async deleteUser(
+    key: string,
+    caller: ClientUserCaller,
+    requestedTenantId?: string,
+  ): Promise<void> {
+    const docRef = this.usersCollection.doc(key);
+    const existing = await docRef.get();
+    if (!existing.exists) {
+      throw new AdminHttpException({
+        status: HttpStatus.NOT_FOUND,
+        message: 'Client user not found',
+      });
+    }
+    this.assertCanManage(existing.data() as UserDocument, caller, requestedTenantId);
+
+    // S8: DELETE is a logical delete. Client users have no Firebase Auth
+    // identity (register creates only this Firestore doc, keyed by a random
+    // id), so there is nothing to revoke; the doc survives as `suspended`.
+    await docRef.update({ status: 'suspended' });
+  }
+
+  /**
+   * S8 permanent delete: removes the Firestore document. Client users carry
+   * no resolvable Firebase Auth identity (their doc id is a random hex, not
+   * an auth uid and no Auth user was ever created for them), so document-only
+   * delete is all that is possible — reported in the S8 delivery notes.
+   */
+  async destroyUser(
     key: string,
     caller: ClientUserCaller,
     requestedTenantId?: string,

@@ -7,7 +7,7 @@ const ANA = {
   name: 'Ana Pérez',
   phone: '+5491111111111',
   role: 'usuario',
-  active: true,
+  status: 'active',
 };
 
 const SUPERADMIN = { id: 's1', email: '', name: 'Super', role: 'superadmin' as const };
@@ -78,7 +78,7 @@ describe('AdminUsersService.listUsers', () => {
     expect(where).toHaveBeenCalledWith('role', '==', 'usuario');
   });
 
-  it('maps client rows to id, name, phone, role and active', async () => {
+  it('maps client rows to id, name, phone, role and status', async () => {
     const { service } = createService([
       { id: 'u1', data: () => ({ ...ANA, tenantId: 'tenant-1' }) },
     ]);
@@ -86,7 +86,19 @@ describe('AdminUsersService.listUsers', () => {
     const result = await service.listUsers(SUPERADMIN);
 
     expect(result.data).toEqual([
-      { id: 'u1', name: 'Ana Pérez', phone: '+5491111111111', role: 'usuario', active: true },
+      { id: 'u1', name: 'Ana Pérez', phone: '+5491111111111', role: 'usuario', status: 'active' },
+    ]);
+  });
+
+  it('reads a legacy row without `status` as active (no migration)', async () => {
+    const { service } = createService([
+      { id: 'u_legacy', data: () => ({ name: 'Legacy', phone: '', role: 'usuario', tenantId: 'tenant-1' }) },
+    ]);
+
+    const result = await service.listUsers(SUPERADMIN);
+
+    expect(result.data).toEqual([
+      { id: 'u_legacy', name: 'Legacy', phone: '', role: 'usuario', status: 'active' },
     ]);
   });
 
@@ -104,12 +116,12 @@ describe('AdminUsersService.listUsers', () => {
 
   it('defaults missing name and phone to an empty string', async () => {
     const { service } = createService([
-      { id: 'u_min', data: () => ({ role: 'usuario', active: true, tenantId: 'tenant-1' }) },
+      { id: 'u_min', data: () => ({ role: 'usuario', status: 'active', tenantId: 'tenant-1' }) },
     ]);
 
     const result = await service.listUsers(SUPERADMIN);
 
-    expect(result.data).toEqual([{ id: 'u_min', name: '', phone: '', role: 'usuario', active: true }]);
+    expect(result.data).toEqual([{ id: 'u_min', name: '', phone: '', role: 'usuario', status: 'active' }]);
   });
 
   it('excludes tenant-less legacy rows from the global list (S10)', async () => {
@@ -184,7 +196,7 @@ describe('AdminUsersService.updateUser', () => {
       name: 'Ana Updated',
       phone: '549112345678',
       role: 'usuario',
-      active: true,
+      status: 'active',
     });
   });
 
@@ -260,7 +272,7 @@ describe('AdminUsersService.getUser', () => {
       name: 'Ana Pérez',
       phone: '+5491111111111',
       role: 'usuario',
-      active: true,
+      status: 'active',
     });
   });
 
@@ -304,15 +316,16 @@ describe('AdminUsersService.getUser', () => {
 });
 
 describe('AdminUsersService.deleteUser', () => {
-  it('deletes the client user doc', async () => {
+  it('soft-deletes the client user: writes status=suspended and keeps the doc', async () => {
     const { service, doc, store } = createService([{ id: 'u1', data: () => ANA }]);
 
     await service.deleteUser('u1', SUPERADMIN);
 
     expect(doc).toHaveBeenCalledWith('u1');
     const docRef = doc.mock.results[0].value;
-    expect(docRef.delete).toHaveBeenCalledOnce();
-    expect(store.has('u1')).toBe(false);
+    expect(docRef.update).toHaveBeenCalledWith({ status: 'suspended' });
+    expect(docRef.delete).not.toHaveBeenCalled();
+    expect(store.get('u1')?.status).toBe('suspended');
   });
 
   it('throws 404 when the client user does not exist', async () => {
@@ -331,6 +344,6 @@ describe('AdminUsersService.deleteUser', () => {
     await expect(service.deleteUser('u1', adminWith('tenant-1'))).rejects.toMatchObject({
       status: HttpStatus.FORBIDDEN,
     });
-    expect(store.has('u1')).toBe(true);
+    expect(store.get('u1')?.status).toBe('active');
   });
 });
