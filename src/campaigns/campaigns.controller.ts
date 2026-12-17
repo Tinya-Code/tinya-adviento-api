@@ -29,6 +29,11 @@ import { CampaignsService } from './campaigns.service.js';
 export class CampaignsController {
   constructor(private readonly campaignsService: CampaignsService) {}
 
+  @Get('public/campaigns')
+  listLiveCampaigns() {
+    return this.campaignsService.listLiveCampaigns();
+  }
+
   @Get('public/campaigns/:slug')
   @UseGuards(OptionalSessionGuard)
   getPublicCampaign(

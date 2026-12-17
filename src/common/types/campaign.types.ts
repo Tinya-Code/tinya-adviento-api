@@ -132,6 +132,12 @@ export interface CampaignDocument {
   createdAt?: string;
 }
 
+export interface PublicCampaignSummary {
+  slug: string;
+  nombre: string;
+  logo: string;
+}
+
 export interface PublicCampaignResponse {
   id: string;
   slug: string;

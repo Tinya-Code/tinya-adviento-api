@@ -9,6 +9,7 @@ import {
   CouponDocument,
   DayContent,
   PublicCampaignResponse,
+  PublicCampaignSummary,
   PublicCoupon,
   sanitizeCampaignConfig,
 } from '../common/types/campaign.types.js';
@@ -32,6 +33,36 @@ export interface OpenDayResponse {
 @Injectable()
 export class CampaignsService {
   constructor(private readonly firebaseService: FirebaseService) {}
+
+  /**
+   * Public business directory (`GET /public/campaigns`, multi-tenant-links S3):
+   * returns only `status === 'live'` campaigns with their public slug, name and logo.
+   */
+  async listLiveCampaigns(): Promise<PublicCampaignSummary[]> {
+    const snap = await this.firebaseService.firestore
+      .collection('campaigns')
+      .where('status', '==', 'live')
+      .get();
+
+    return snap.docs
+      .map((doc) => doc.data() as CampaignDocument)
+      .filter((c) => c.status === 'live' && typeof c.slug === 'string' && c.slug.trim() !== '')
+      .map((c) => {
+        const negocio = c.config?.negocio as
+          | { nombre?: unknown; logo?: unknown }
+          | undefined;
+        const nombre =
+          typeof negocio?.nombre === 'string' && negocio.nombre.trim() !== ''
+            ? negocio.nombre
+            : c.slug;
+        const logo =
+          typeof negocio?.logo === 'string' && negocio.logo.trim() !== ''
+            ? negocio.logo
+            : '🎄';
+        return { slug: c.slug, nombre, logo };
+      })
+      .sort((a, b) => a.nombre.localeCompare(b.nombre));
+  }
 
   /**
    * `clientId` opcional: la ruta pública no lleva identidad (sin guard), así

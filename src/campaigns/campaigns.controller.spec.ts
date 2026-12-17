@@ -19,6 +19,7 @@ import { FirebaseService } from '../firebase/firebase.service.js';
 describe('CampaignsController (auth contract)', () => {
   let app: INestApplication;
   let campaignsService: {
+    listLiveCampaigns: ReturnType<typeof vi.fn>;
     getPublicCampaignBySlug: ReturnType<typeof vi.fn>;
     openDay: ReturnType<typeof vi.fn>;
   };
@@ -27,6 +28,9 @@ describe('CampaignsController (auth contract)', () => {
 
   beforeEach(async () => {
     campaignsService = {
+      listLiveCampaigns: vi.fn().mockResolvedValue([
+        { slug: 'aviento', nombre: 'Adviento', logo: '🎄' },
+      ]),
       getPublicCampaignBySlug: vi.fn().mockResolvedValue({
         id: 'c1',
         slug: 'aviento',
@@ -59,6 +63,15 @@ describe('CampaignsController (auth contract)', () => {
 
   afterEach(async () => {
     await app.close();
+  });
+
+  it('GET /public/campaigns responds 200 without auth and lists live campaigns (S3)', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/public/campaigns')
+      .expect(200);
+
+    expect(campaignsService.listLiveCampaigns).toHaveBeenCalledOnce();
+    expect(res.body).toEqual([{ slug: 'aviento', nombre: 'Adviento', logo: '🎄' }]);
   });
 
   it('GET /public/campaigns/:slug responds 200 without any Authorization header', async () => {

@@ -198,3 +198,49 @@ describe('CampaignsService missing config (S11d)', () => {
     ).rejects.toMatchObject({ status: 400 });
   });
 });
+
+describe('CampaignsService.listLiveCampaigns (multi-tenant-links S3)', () => {
+  it('returns only live campaigns with slug, nombre and logo sorted by nombre', async () => {
+    const docs = [
+      {
+        slug: 'zeta',
+        status: 'live',
+        config: { negocio: { nombre: 'Zeta Café', logo: '☕' } },
+      },
+      {
+        slug: 'borrador',
+        status: 'draft',
+        config: { negocio: { nombre: 'Borrador', logo: '🧪' } },
+      },
+      {
+        slug: 'alfa',
+        status: 'live',
+        config: { negocio: { nombre: 'Alfa Bakery', logo: '🥐' } },
+      },
+      {
+        slug: 'pausada',
+        status: 'paused',
+        config: { negocio: { nombre: 'Pausada', logo: '⏸️' } },
+      },
+    ];
+    const where = vi.fn().mockReturnValue({
+      get: vi.fn().mockResolvedValue({
+        docs: docs
+          .filter((d) => d.status === 'live')
+          .map((d) => ({ data: () => d })),
+      }),
+    });
+    const firestore = {
+      collection: vi.fn().mockReturnValue({ where }),
+    };
+    const service = new CampaignsService({ firestore } as unknown as FirebaseService);
+
+    const list = await service.listLiveCampaigns();
+
+    expect(where).toHaveBeenCalledWith('status', '==', 'live');
+    expect(list).toEqual([
+      { slug: 'alfa', nombre: 'Alfa Bakery', logo: '🥐' },
+      { slug: 'zeta', nombre: 'Zeta Café', logo: '☕' },
+    ]);
+  });
+});
