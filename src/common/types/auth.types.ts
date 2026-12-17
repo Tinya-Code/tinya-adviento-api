@@ -20,11 +20,16 @@ export interface FirebaseCaller {
   email?: string;
 }
 
+export interface FirestoreTimestampLike {
+  toMillis(): number;
+}
+
 export interface SessionRecord {
   uid: string;
   role: UserRole;
   tenantId?: string;
-  expiresAt: number; // epoch ms
+  /** Persisted as Date (Firestore Timestamp for TTL); legacy records may hold epoch ms. */
+  expiresAt: Date | FirestoreTimestampLike | number;
 }
 
 export type AuthErrorCode = 'AUTH_EXPIRED' | 'AUTH_REQUIRED' | 'AUTH_INVALID';

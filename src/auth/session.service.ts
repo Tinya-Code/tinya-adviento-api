@@ -12,6 +12,19 @@ export interface ValidatedSession {
   renewedToken?: string;
 }
 
+function toEpochMs(value: SessionRecord['expiresAt']): number {
+  if (value instanceof Date) {
+    return value.getTime();
+  }
+  if (typeof value === 'number') {
+    return value;
+  }
+  if (value && typeof value.toMillis === 'function') {
+    return value.toMillis();
+  }
+  return 0;
+}
+
 @Injectable()
 export class SessionService {
   private readonly ttlMs: number;
@@ -40,7 +53,7 @@ export class SessionService {
       uid: user.id,
       role: user.role,
       ...(user.tenantId ? { tenantId: user.tenantId } : {}),
-      expiresAt: Date.now() + this.ttlMs,
+      expiresAt: new Date(Date.now() + this.ttlMs),
     };
 
     await this.collection.doc(token).set(record);
@@ -56,21 +69,22 @@ export class SessionService {
     }
 
     const session = snapshot.data() as SessionRecord;
+    const expiresAtMs = toEpochMs(session.expiresAt);
     const now = Date.now();
 
-    if (session.expiresAt <= now) {
+    if (expiresAtMs <= now) {
       await docRef.delete();
       return null;
     }
 
-    const remainingMs = session.expiresAt - now;
+    const remainingMs = expiresAtMs - now;
     if (remainingMs <= RENEWAL_THRESHOLD_MS) {
       const renewedToken = randomBytes(32).toString('hex');
       const renewedRecord: SessionRecord = {
         uid: session.uid,
         role: session.role,
         ...(session.tenantId ? { tenantId: session.tenantId } : {}),
-        expiresAt: now + this.ttlMs,
+        expiresAt: new Date(now + this.ttlMs),
       };
       await this.collection.doc(renewedToken).set(renewedRecord);
       await docRef.delete();

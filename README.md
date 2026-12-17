@@ -123,4 +123,16 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 
 ## License
 
+## Firestore TTL (`sessions`)
+
+Session documents in `sessions` store `expiresAt` as a Firestore `Timestamp` (via JS `Date`) so expired records are removed automatically by Firestore TTL. The policy override is declared in [firestore.indexes.json](./firestore.indexes.json).
+
+Enable TTL in the target Firebase / GCP project once:
+
+```bash
+firebase deploy --only firestore:indexes
+# or via gcloud:
+gcloud firestore fields ttls update expiresAt --collection-group=sessions --enable-ttl
+```
+
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
