@@ -12,6 +12,7 @@ export interface DashboardStats {
   totalRedemptions: number;
   redeemedToday: number;
   redemptionRate: number;
+  campaignSlug?: string;
 }
 
 @Injectable()
@@ -90,11 +91,17 @@ export class AdminDashboardService {
         ? Math.round((totalRedemptions / totalOpens) * 1000) / 10
         : 0;
 
+    const singleSlug =
+      campaigns.length === 1 && campaigns[0].slug
+        ? campaigns[0].slug
+        : undefined;
+
     return {
       totalOpens,
       totalRedemptions,
       redeemedToday,
       redemptionRate,
+      ...(singleSlug ? { campaignSlug: singleSlug } : {}),
     };
   }
 }
