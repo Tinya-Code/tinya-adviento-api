@@ -153,6 +153,23 @@ export class AdminCampaignService {
       config: nextConfig,
     });
 
+    // S9 — propagate a `negocio.nombre` change back to the tenant record.
+    // Legacy campaigns without `tenantId` skip the sync; a missing tenant
+    // must not fail the campaign update (best-effort).
+    const previousNombre = campaign.config?.negocio?.nombre;
+    const nextNombre = nextConfig.negocio?.nombre;
+    if (campaign.tenantId && nextNombre !== previousNombre) {
+      try {
+        await this.firebaseService.firestore
+          .collection('tenants')
+          .doc(campaign.tenantId)
+          .update({ name: nextNombre });
+      } catch {
+        // Best-effort: the campaign write already succeeded; a missing tenant
+        // skips silently and never loops back into this service.
+      }
+    }
+
     return updated;
   }
 

@@ -139,6 +139,20 @@ export class SuperTenantsService {
     };
 
     await docRef.set(updated);
+
+    // S9 — propagate a tenant rename to the campaign's `config.negocio.nombre`.
+    // Lookup mirrors `resolveTenantCampaign`: one campaign per tenant, best-effort.
+    if (updated.name !== current.name) {
+      const snap = await this.firebaseService.firestore
+        .collection('campaigns')
+        .where('tenantId', '==', key)
+        .limit(1)
+        .get();
+      if (!snap.empty) {
+        await snap.docs[0].ref.update({ 'config.negocio.nombre': updated.name });
+      }
+    }
+
     return updated;
   }
 

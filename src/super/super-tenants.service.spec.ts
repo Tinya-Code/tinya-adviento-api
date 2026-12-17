@@ -21,8 +21,12 @@ function createService(legacyData: Record<string, unknown>) {
     get: async () => ({ docs: [{ id: 't_cafe', data: () => legacyData }] }),
   };
   const campaignSet = vi.fn(async () => undefined);
+  // A tenant without a campaign must not fail the update: the query resolves
+  // to an empty snapshot and the sync is skipped silently.
+  const campaignGet = vi.fn(async () => ({ empty: true, docs: [] }));
   const campaignsCollection = {
     doc: vi.fn(() => ({ set: campaignSet })),
+    where: vi.fn(() => ({ limit: vi.fn(() => ({ get: campaignGet })) })),
   };
 
   const firestore = {
@@ -286,5 +290,106 @@ describe('SuperTenantsService.deleteTenant logical delete (S6)', () => {
 
     expect((error as HttpException).getStatus()).toBe(404);
     expect(set).not.toHaveBeenCalled();
+  });
+});
+
+describe('SuperTenantsService.updateTenant → campaign nombre sync (S9)', () => {
+  function syncService(
+    tenantData: Record<string, unknown> | null,
+    campaignFound = true,
+  ) {
+    const tenantSet = vi.fn(async () => undefined);
+    const tenantDocRef = {
+      id: 't_cafe',
+      set: tenantSet,
+      get: async () => ({
+        exists: tenantData !== null,
+        data: () => tenantData ?? {},
+      }),
+    };
+    const tenantsCollection = { doc: vi.fn(() => tenantDocRef) };
+
+    const campaignUpdate = vi.fn(async () => undefined);
+    const campaignDocRef = { id: 'c_aviento', update: campaignUpdate };
+    const campaignGet = vi.fn(async () =>
+      campaignFound
+        ? { empty: false, docs: [{ ref: campaignDocRef }] }
+        : { empty: true, docs: [] },
+    );
+    const campaignsCollection = {
+      where: vi.fn(() => ({ limit: vi.fn(() => ({ get: campaignGet })) })),
+    };
+
+    const firestore = {
+      collection: vi.fn((name: string) =>
+        name === 'tenants' ? tenantsCollection : campaignsCollection,
+      ),
+    };
+    const service = new SuperTenantsService(
+      { firestore } as unknown as FirebaseService,
+    );
+    return { service, tenantSet, campaignUpdate };
+  }
+
+  it('propagates a tenant rename to the campaign config.negocio.nombre', async () => {
+    const { service, tenantSet, campaignUpdate } = syncService({
+      name: 'Café Sol',
+      status: 'active',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+
+    const record = await service.updateTenant('t_cafe', {
+      name: 'Café Sol 2',
+    });
+
+    expect(record.name).toBe('Café Sol 2');
+    expect(
+      (tenantSet.mock.calls[0][0] as Record<string, unknown>),
+    ).toMatchObject({ name: 'Café Sol 2' });
+    expect(campaignUpdate).toHaveBeenCalledWith({
+      'config.negocio.nombre': 'Café Sol 2',
+    });
+  });
+
+  it('does not touch the campaign when the name is unchanged', async () => {
+    const { service, campaignUpdate } = syncService({
+      name: 'Café Sol',
+      status: 'active',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+
+    await service.updateTenant('t_cafe', { name: 'Café Sol' });
+
+    expect(campaignUpdate).not.toHaveBeenCalled();
+  });
+
+  it('succeeds and skips silently when the tenant has no campaign', async () => {
+    const { service, tenantSet, campaignUpdate } = syncService(
+      {
+        name: 'Café Sol',
+        status: 'active',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+      false,
+    );
+
+    const record = await service.updateTenant('t_cafe', {
+      name: 'Café Sol 2',
+    });
+
+    expect(record.name).toBe('Café Sol 2');
+    expect(
+      (tenantSet.mock.calls[0][0] as Record<string, unknown>).name,
+    ).toBe('Café Sol 2');
+    expect(campaignUpdate).not.toHaveBeenCalled();
+  });
+
+  it('still answers 404 for an unknown tenant', async () => {
+    const { service } = syncService(null);
+
+    const error = await service
+      .updateTenant('t_404', { name: 'X' })
+      .catch((e: unknown) => e);
+    expect((error as HttpException).getStatus()).toBe(404);
   });
 });
