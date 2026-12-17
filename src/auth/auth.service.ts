@@ -209,6 +209,17 @@ export class AuthService {
       targetTenantId = campaignData.tenantId;
     }
 
+    // adviento-config-cleanup S7: sin scope no hay forma de elegir negocio —
+    // el lookup global con `limit(1)` devolvería el primer match de
+    // CUALQUIER tenant. El front siempre manda `campaignSlug` (el QR/link
+    // por negocio), y el DTO mantiene ambos campos como "one of required".
+    if (!targetTenantId) {
+      throw new AdminHttpException({
+        status: HttpStatus.BAD_REQUEST,
+        message: 'campaignSlug or tenantId is required',
+      });
+    }
+
     // Compat con documentos legacy que aún guardan el `+`: se aceptan ambas
     // formas. Firestore `in` soporta hasta 10 valores.
     const usersRef = db.collection('users');

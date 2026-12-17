@@ -64,6 +64,8 @@ export class CampaignsService {
       id: campaignDoc.id,
       slug: campaignDoc.slug,
       status: campaignDoc.status,
+      // adviento-config-cleanup S8: tenant binding for the client guard.
+      ...(campaignDoc.tenantId ? { tenantId: campaignDoc.tenantId } : {}),
       config: sanitizeCampaignConfig(campaignDoc.config),
       openedDays,
     };

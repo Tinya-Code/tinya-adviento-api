@@ -86,7 +86,10 @@ function mergeObjects(
  * the whole config destroyed those keys — saving Campaign Settings wiped
  * the calendar days. Keys the body sends win; omitted keys survive.
  * Nested groups (`diseno`, `negocio`, ...) are deep-merged so saving a
- * slim form cannot wipe the fixed keys the API template writes.
+ * slim form cannot wipe keys the body omits. The result then runs through
+ * `sanitizeCampaignConfig`, so frontend-owned UI groups (nieve, diseno
+ * extras, intro extras) never survive a save either (adviento-config-
+ * cleanup S1-S3).
  */
 export function mergeCampaignUpdate(
   stored: CampaignConfig | undefined,

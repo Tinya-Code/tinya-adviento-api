@@ -116,12 +116,11 @@ describe('mergeCampaignUpdate', () => {
     expect(merged.canje?.secreto).toBe('clave-secreta');
   });
 
-  it('keeps the fixed diseno keys when the body only sends tipo', () => {
+  // adviento-config-cleanup S3: `diseno` sólo conserva `tipo` en el save —
+  // icono/columnas/mapa son UI del frontend (DESIGN_DEFAULT en tinya).
+  it('slims diseno to tipo on save; the rest of the board is frontend-owned', () => {
     const merged = mergeCampaignUpdate(stored, { diseno: { tipo: 'arbol' } });
-    expect(merged.diseno?.tipo).toBe('arbol');
-    expect(merged.diseno?.icono).toBe(stored.diseno.icono);
-    expect(merged.diseno?.columnas).toBe(stored.diseno.columnas);
-    expect(merged.diseno?.mapa).toEqual(stored.diseno.mapa);
+    expect(merged.diseno).toEqual({ tipo: 'arbol' });
   });
 
   it('keeps negocio.prefijo when the body only sends nombre', () => {
@@ -130,11 +129,13 @@ describe('mergeCampaignUpdate', () => {
     expect(merged.negocio?.prefijo).toBe('AV');
   });
 
+  // `diseno.mosaico` ya no sirve como caso (S3 lo achica a `tipo` en el
+  // sanitize): la semántica de "arrays se reemplazan enteros" se pinnea
+  // con una clave genérica — mergeObjects no concatena jamás arreglos.
   it('replaces arrays wholesale instead of merging them element-wise', () => {
-    const merged = mergeCampaignUpdate(stored, { diseno: { mosaico: ['1x1'] } });
-    expect(merged.diseno?.mosaico).toEqual(['1x1']);
-    expect(merged.diseno?.mosaico).toHaveLength(1);
-    expect(merged.diseno?.icono).toBe(stored.diseno.icono);
+    const withArray = { ...stored, etiquetas: ['a', 'b', 'c'] } as CampaignConfig;
+    const merged = mergeCampaignUpdate(withArray, { etiquetas: ['1x1'] });
+    expect(merged.etiquetas).toEqual(['1x1']);
   });
 
   it('sets tema when the body sends it', () => {

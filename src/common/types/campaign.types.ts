@@ -98,6 +98,15 @@ export interface CampaignConfig {
     tipo?: string;
     [key: string]: unknown;
   };
+  /**
+   * Loading-screen animation choice — the ONLY `intro` key the API owns
+   * (adviento-config-cleanup S2): copy, timing and frequency are frontend
+   * UI (`INTRO_DEFAULT` in tinya-adviento).
+   */
+  intro?: {
+    animacion?: string;
+    [key: string]: unknown;
+  };
   /** Page texts shown around the calendar. */
   pagina?: {
     titulo?: string;
@@ -127,6 +136,12 @@ export interface PublicCampaignResponse {
   id: string;
   slug: string;
   status: CampaignStatus;
+  /**
+   * Tenant binding of the campaign (present when the document has one).
+   * adviento-config-cleanup S8: lets the public guard match the session
+   * tenant against the campaign of the URL (same both-present rule as S11a).
+   */
+  tenantId?: string;
   config: CampaignConfig;
   openedDays: number[];
 }
@@ -164,9 +179,27 @@ export interface PublicCoupon {
 }
 
 /**
+ * Keeps only the UI-owned keys the API still owns (adviento-config-cleanup
+ * S1-S3): `nieve` is dropped entirely, `diseno` keeps only `tipo` and
+ * `intro` only `animacion`. Domain groups (pagina, calendario, negocio,
+ * dias…) pass through untouched. Used by the public read
+ * (`sanitizeCampaignConfig`) and the admin write path, so a legacy
+ * document is cleaned on its first save.
+ */
+export function stripUiOwnedGroups(config: CampaignConfig): CampaignConfig {
+  const { nieve: _nieve, diseno, intro, ...rest } = config;
+  return {
+    ...rest,
+    ...(diseno !== undefined ? { diseno: { tipo: diseno.tipo } } : {}),
+    ...(intro !== undefined ? { intro: { animacion: intro.animacion } } : {}),
+  };
+}
+
+/**
  * Strips write-only/internal fields from a campaign config for public reads.
  * S11d: a missing config (legacy document) normalizes to a safe empty shape —
  * `calendario`/`dias` always present so consumers never see `undefined`.
+ * Also strips the frontend-owned UI groups (S1-S3, see stripUiOwnedGroups).
  */
 export function sanitizeCampaignConfig(config?: CampaignConfig): CampaignConfig {
   const {
@@ -188,7 +221,7 @@ export function sanitizeCampaignConfig(config?: CampaignConfig): CampaignConfig 
   return {
     calendario: { totalDias: 0, fechaInicio: '' },
     dias: {},
-    ...rest,
+    ...stripUiOwnedGroups(rest),
     ...(sanitizedCanje ? { canje: sanitizedCanje } : {}),
   } as CampaignConfig;
 }

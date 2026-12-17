@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FirebaseService } from '../firebase/firebase.service.js';
 import type { AdminProvisioningService } from '../auth/admin-provisioning.service.js';
 import type { SuperTenantsService } from '../super/super-tenants.service.js';
+import { globalValidationPipe } from '../common/validation/global-validation.pipe.js';
+import { CreateSuperAdminDto } from '../super/dto/super-admin.dto.js';
+import { CreateTenantDto } from '../super/dto/tenant.dto.js';
 import { SeedService } from './seed.service.js';
 
 const ADMIN_EMAIL = 'alejandroleonpedro7@gmail.com';
@@ -263,5 +266,56 @@ describe('SeedService.runSeed tenant creation', () => {
 
     expect(ensureAdmin).toHaveBeenCalledTimes(2);
     expect(createTenant).not.toHaveBeenCalled();
+  });
+});
+
+// adviento-config-cleanup S5: el seed valida sus inputs con la MISMA
+// instancia globalValidationPipe que aplica main.ts al tráfico HTTP, así
+// nunca escribe algo que la capa HTTP rechazaría (y viceversa).
+describe('SeedService.runSeed · same DTO validation as the HTTP layer (S5)', () => {
+  it('validates the tenant payload through globalValidationPipe before creating', async () => {
+    const transform = vi.spyOn(globalValidationPipe, 'transform');
+    const { service } = createSeedWithMissingTenant();
+    try {
+      await service.runSeed();
+
+      expect(transform).toHaveBeenCalledWith(
+        { name: 'Adviento', status: 'active' },
+        expect.objectContaining({ metatype: CreateTenantDto }),
+      );
+    } finally {
+      transform.mockRestore();
+    }
+  });
+
+  it('validates every admin provisioning input through globalValidationPipe', async () => {
+    const transform = vi.spyOn(globalValidationPipe, 'transform');
+    const { service } = createSeedWithExistingTenant(
+      'Clave-seed-1!',
+      'Clave-seed-2!',
+    );
+    try {
+      await service.runSeed();
+
+      expect(transform).toHaveBeenCalledWith(
+        expect.objectContaining({ role: 'superadmin', tenantId: 't_aviento' }),
+        expect.objectContaining({ metatype: CreateSuperAdminDto }),
+      );
+      expect(transform).toHaveBeenCalledWith(
+        expect.objectContaining({ role: 'admin' }),
+        expect.objectContaining({ metatype: CreateSuperAdminDto }),
+      );
+    } finally {
+      transform.mockRestore();
+    }
+  });
+
+  it('the shared pipe stays strict: unknown keys fail like they do on HTTP', async () => {
+    await expect(
+      globalValidationPipe.transform(
+        { name: 'Adviento', status: 'active', bogus: 1 },
+        { type: 'body', metatype: CreateTenantDto },
+      ),
+    ).rejects.toThrow();
   });
 });

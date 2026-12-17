@@ -1,8 +1,12 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, Type } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AdminProvisioningService } from '../auth/admin-provisioning.service.js';
+import type { ProvisionAdminInput } from '../auth/admin-provisioning.service.js';
+import { globalValidationPipe } from '../common/validation/global-validation.pipe.js';
 import { FirebaseService } from '../firebase/firebase.service.js';
 import { SuperTenantsService } from '../super/super-tenants.service.js';
+import { CreateSuperAdminDto } from '../super/dto/super-admin.dto.js';
+import { CreateTenantDto } from '../super/dto/tenant.dto.js';
 
 /**
  * Admin seeded alongside the superadmin so a real admin login can be exercised
@@ -29,6 +33,23 @@ export class SeedService implements OnModuleInit {
     private readonly adminProvisioning: AdminProvisioningService,
     private readonly tenantsService: SuperTenantsService,
   ) {}
+
+  /**
+   * adviento-config-cleanup S5: runs a seed payload through the SAME
+   * `globalValidationPipe` main.ts applies to HTTP traffic (whitelist +
+   * forbidNonWhitelisted), so the seed can never write something the HTTP
+   * layer would reject — and vice versa.
+   */
+  private async validateDto<T>(
+    value: Record<string, unknown>,
+    metatype: Type<T>,
+  ): Promise<T> {
+    return (await globalValidationPipe.transform(value, {
+      type: 'body',
+      metatype,
+      data: '',
+    })) as T;
+  }
 
   async onModuleInit(): Promise<void> {
     if (this.configService.get<string>('SEED_ON_BOOT') !== 'true') {
@@ -95,29 +116,37 @@ export class SeedService implements OnModuleInit {
     //    (the days endpoints fall back to `config.dias` when it is empty).
     const tenantSnap = await db.collection('tenants').doc(tenantId).get();
     if (!tenantSnap.exists) {
-      await this.tenantsService.createTenant(
+      const tenantDto = await this.validateDto(
         { name: tenantName, status: 'active' },
-        { id: tenantId, campaignSlug },
+        CreateTenantDto,
       );
+      await this.tenantsService.createTenant(tenantDto, {
+        id: tenantId,
+        campaignSlug,
+      });
     }
 
     // 2. Ensure superadmin exists in Firebase Auth + custom claims + users/{uid}
-    const superadmin = await this.adminProvisioning.ensureAdmin({
-      email,
-      name,
-      role: 'superadmin',
-      tenantId,
-      password,
-    });
+    const superadmin = await this.adminProvisioning.ensureAdmin(
+      (await this.validateDto(
+        { email, name, role: 'superadmin', tenantId, password },
+        CreateSuperAdminDto,
+      )) as ProvisionAdminInput,
+    );
 
     // 3. Ensure the seeded admin exists, so a real admin login can be tested.
-    const admin = await this.adminProvisioning.ensureAdmin({
-      email: adminEmail,
-      name: adminName,
-      role: 'admin',
-      tenantId,
-      password: adminPassword,
-    });
+    const admin = await this.adminProvisioning.ensureAdmin(
+      (await this.validateDto(
+        {
+          email: adminEmail,
+          name: adminName,
+          role: 'admin',
+          tenantId,
+          password: adminPassword,
+        },
+        CreateSuperAdminDto,
+      )) as ProvisionAdminInput,
+    );
 
     return {
       tenantId,

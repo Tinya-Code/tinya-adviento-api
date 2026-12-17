@@ -165,3 +165,56 @@ describe('AdminCampaignService.updateCurrentCampaign → tenant nombre sync (S9)
     expect(tenantUpdate).toHaveBeenCalled();
   });
 });
+
+// adviento-config-cleanup S1-S3: el save limpia los grupos de UI que el API
+// no posee — un documento legado con `nieve`/`diseno` completo/`intro`
+// completo se sanea en el primer guardado y no vuelve a servirse ni a
+// acumularse (sanitizeCampaignConfig se encarga de la lectura pública).
+describe('AdminCampaignService.updateCurrentCampaign · strips UI-owned groups (S1-S3)', () => {
+  function serviceWithLegacyConfig() {
+    const campaignUpdate = vi.fn(async () => undefined);
+    const firebase = {
+      firestore: {
+        collection: vi.fn(() => ({
+          doc: vi.fn(() => ({ update: campaignUpdate })),
+        })),
+      },
+    } as unknown as FirebaseService;
+    vi.mocked(resolveTenantCampaign).mockResolvedValueOnce({
+      id: 'c1',
+      slug: 'aviento',
+      tenantId: 't1',
+      status: 'live',
+      config: {
+        diseno: { tipo: 'clasico', icono: '🎁', columnas: 6 },
+        intro: { animacion: 'galleta', globo: '¡Hola!', duracion: 6 },
+        nieve: { activa: true, cantidad: 140 },
+        pagina: { titulo: 'Calendario' },
+      },
+    } as CampaignDocument);
+    return { service: new AdminCampaignService(firebase), campaignUpdate };
+  }
+
+  it('saves only the API-owned UI keys, cleaning legacy documents', async () => {
+    const { service, campaignUpdate } = serviceWithLegacyConfig();
+
+    const result = await service.updateCurrentCampaign(sessionUser, {
+      config: { tema: 'polar' },
+    });
+
+    expect(result.config.nieve).toBeUndefined();
+    expect(result.config.diseno).toEqual({ tipo: 'clasico' });
+    expect(result.config.intro).toEqual({ animacion: 'galleta' });
+    // Los grupos de dominio no se tocan.
+    expect(result.config.pagina).toEqual({ titulo: 'Calendario' });
+    expect(result.config.tema).toBe('polar');
+    expect(campaignUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        config: expect.objectContaining({
+          diseno: { tipo: 'clasico' },
+          intro: { animacion: 'galleta' },
+        }),
+      }),
+    );
+  });
+});

@@ -75,6 +75,36 @@ describe('CampaignsService.getPublicCampaignBySlug (public route)', () => {
     expect(result.openedDays).toEqual([2, 5]);
     expect(campaignDoc.collection).toHaveBeenCalledWith('opens');
   });
+
+  // adviento-config-cleanup S8: la respuesta pública expone `tenantId`
+  // para que el guard del front compare con el tenant de la sesión
+  // (mismo criterio both-present que S11a en openDay).
+  it('exposes tenantId so the client guard can match the session tenant', async () => {
+    const { service } = makeService({
+      id: 'c1',
+      slug: 'aviento',
+      status: 'live',
+      tenantId: 'tenant-1',
+      config: FULL_CONFIG,
+    });
+
+    const result = await service.getPublicCampaignBySlug('aviento');
+
+    expect(result.tenantId).toBe('tenant-1');
+  });
+
+  it('omits tenantId for a legacy campaign without one (both-present rule)', async () => {
+    const { service } = makeService({
+      id: 'c1',
+      slug: 'aviento',
+      status: 'live',
+      config: FULL_CONFIG,
+    });
+
+    const result = await service.getPublicCampaignBySlug('aviento');
+
+    expect(result.tenantId).toBeUndefined();
+  });
 });
 
 /** Caller shape of `openDay` (S11a): identity + optional tenant binding. */

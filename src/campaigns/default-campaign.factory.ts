@@ -2,7 +2,6 @@ import {
   CampaignDocument,
   CampaignStatus,
   DayContent,
-  DiscountSpec,
 } from '../common/types/campaign.types.js';
 import { nowIsoUtc } from '../common/utils/date.util.js';
 
@@ -29,27 +28,31 @@ export function buildDefaultCampaign(
   const slug = options.slug ?? `${slugify(options.tenantName)}-${options.tenantId.slice(-4)}`;
   const prefix = slugify(options.tenantName).replace(/-/g, '').slice(0, 4).toUpperCase() || 'AV';
 
+  // adviento-config-cleanup S6: temática de salón de belleza
+  // (manicurista/peluquera) con descuentos sensatos — máximo 15% o
+  // S/15 fijo, sin regalar servicios. Los textos de UI del tablero
+  // (diseno/intro/nieve) ya no viven acá (S1-S3).
   const dias: Record<string, DayContent> = {
     '1': {
       day: 1,
       tipo: 'cupon',
-      titulo: 'Café de olla',
-      beneficio: '2x1',
-      discount: { type: 'nxm', buy: 2, pay: 1 } as DiscountSpec,
-      condiciones: 'Solo para llevar.',
+      titulo: 'Manicura gel',
+      beneficio: '10% OFF',
+      discount: { type: 'percent', value: 10 },
+      condiciones: 'Válido en tu próxima cita. No acumulable con otras promociones.',
     },
     '2': {
       day: 2,
       tipo: 'mensaje',
-      icono: '☕',
-      texto: 'Remoja el molino 30 segundos antes de servir.',
+      icono: '💅',
+      texto: 'Diciembre se llena rápido: reserva tu cita con anticipación.',
     },
     '3': {
       day: 3,
       tipo: 'cupon',
-      titulo: 'Brownie de la casa',
-      beneficio: '20% OFF',
-      discount: { type: 'percent', value: 20 },
+      titulo: 'Pedicura clásica',
+      beneficio: '15% OFF',
+      discount: { type: 'percent', value: 15 },
       condiciones: 'No acumulable con otras promociones.',
     },
     '4': {
@@ -61,59 +64,60 @@ export function buildDefaultCampaign(
     '5': {
       day: 5,
       tipo: 'cupon',
-      titulo: 'Baguette gratis',
-      beneficio: 'GRATIS',
-      discount: { type: 'free' },
-      condiciones: 'Complementa cualquier café caliente.',
+      titulo: 'Corte y peinado',
+      beneficio: 'S/10 OFF',
+      discount: { type: 'fixed', value: 10 },
+      condiciones: 'Aplica en servicios de peluquería.',
     },
     '6': {
       day: 6,
       tipo: 'enlace',
-      titulo: 'Nuestra tostión',
-      url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
-      texto: 'Reemplázalo por el video de tu negocio.',
+      titulo: 'Reserva por WhatsApp',
+      texto: 'Agenda tu cita: diciembre se llena rápido.',
+      url: 'https://wa.me/',
+      boton: 'Escribir por WhatsApp',
     },
     '7': {
       day: 7,
       tipo: 'mensaje',
-      icono: '🫘',
-      texto: 'Pregunta por el tueste claro de Etiopía.',
+      icono: '💡',
+      texto: 'Tip: hidrata tu cabello una vez por semana para un brillo natural.',
     },
     '8': {
       day: 8,
       tipo: 'cupon',
-      titulo: 'Segundo café a mitad de precio',
-      beneficio: '50% OFF',
-      discount: { type: 'percent', value: 50 },
-      condiciones: 'Válido con la compra de otro café caliente.',
+      titulo: 'Facial hidratante',
+      beneficio: '15% OFF',
+      discount: { type: 'percent', value: 15 },
+      condiciones: 'No acumulable con otras promociones.',
     },
     '9': {
       day: 9,
       tipo: 'enlace',
-      titulo: 'Pide por WhatsApp',
-      texto: 'Diciembre se llena rápido.',
-      url: 'https://wa.me/',
-      boton: 'Escribir por WhatsApp',
+      titulo: 'Síguenos en Instagram',
+      texto: 'Promociones y trabajos de la semana.',
+      url: 'https://www.instagram.com/',
+      boton: 'Seguir',
     },
     '10': {
       day: 10,
       tipo: 'enlace',
-      url: 'https://picsum.photos/seed/cafe/600/400',
+      url: 'https://picsum.photos/seed/salon/600/400',
       texto: 'Foto de ejemplo: coloca tus trabajos o productos.',
     },
     '11': {
       day: 11,
       tipo: 'cupon',
-      titulo: 'Galleta de jengibre',
-      beneficio: 'GRATIS',
-      discount: { type: 'free' },
-      condiciones: 'Por compra de cualquier bebida caliente.',
+      titulo: 'Decoración de uñas',
+      beneficio: '10% OFF',
+      discount: { type: 'percent', value: 10 },
+      condiciones: 'Válido en diseños de uñas.',
     },
     '12': {
       day: 12,
       tipo: 'mensaje',
       icono: '📅',
-      texto: '¡Llevas 12 días de sorpresas. ¡Seguimos!',
+      texto: '¡Llevas 12 días de sorpresas! Gracias por acompañarnos este diciembre. 🎄',
     },
   };
 
@@ -135,56 +139,20 @@ export function buildDefaultCampaign(
         fechaInicio: '2026-12-13',
         unlockMode: 'fecha',
       },
+      // adviento-config-cleanup S3: sólo `tipo` es decisión del API;
+      // el tablero completo (icono, columnas, mapa…) es UI del frontend.
       diseno: {
         tipo: 'arbol',
-        icono: '🎁',
-        columnas: 6,
-        separacion: 12,
-        radio: 14,
-        mezclar: false,
-        semilla: 7,
-        mosaico: ['2x2', '1x1', '1x1', '1x2', '2x1', '1x1', '1x1', '1x1'],
-        tetrisColumnas: 8,
-        mapa: [
-          '...AA...',
-          '..BAAC..',
-          '..BBCC..',
-          '.DDEEFF.',
-          '.DGEEHF.',
-          'IGGJJHHK',
-          'IIIJJKKK',
-          '...LL...',
-        ],
       },
       pagina: {
         titulo: 'Calendario de Adviento',
         subtitulo: 'Cada día una sorpresa para ti',
         pie: 'Promociones sujetas a las condiciones de cada cupón.',
       },
+      // adviento-config-cleanup S2: sólo `animacion` es decisión del API;
+      // copy, timing y frecuencia los maneja el frontend (INTRO_DEFAULT).
       intro: {
-        activa: true,
         animacion: 'santa',
-        globo: '¡Jo, jo, jo!',
-        duracion: 6,
-        frecuencia: 'siempre',
-        mensajes: {
-          antes: '{negocio} está preparando tus sorpresas. ¡Empezamos el {inicio}!',
-          campana:
-            '{negocio} tiene una sorpresa para ti hoy. Faltan {faltan} para Navidad.',
-          navidad: '¡Feliz Navidad! De parte de toda la familia de {negocio}.',
-          anioNuevo:
-            '{negocio} te desea un próspero Año Nuevo. ¡Gracias por acompañarnos!',
-          cualquier:
-            'En {negocio} siempre es un buen día para consentirte. ¡Qué alegría verte!',
-        },
-      },
-      nieve: {
-        activa: true,
-        cantidad: 140,
-        velocidad: 1,
-        tamano: 2.5,
-        viento: 0.3,
-        color: '#ffffff',
       },
       dias,
     },

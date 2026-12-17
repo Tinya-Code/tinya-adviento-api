@@ -125,9 +125,12 @@ function createService(
 
 describe('AuthService.loginByPhone', () => {
   it('creates a session when user exists by phone', async () => {
-    const { service } = createService(baseDoc(PHONE));
+    const { service } = createService({
+      ...baseDoc(PHONE),
+      tenantId: 't1',
+    });
 
-    const result = await service.loginByPhone(PHONE);
+    const result = await service.loginByPhone(PHONE, { tenantId: 't1' });
 
     expect(result).toMatchObject({ token: 'session-token-123' });
     expect(result.user).toMatchObject({ id: USER_ID, role: 'usuario' });
@@ -136,13 +139,18 @@ describe('AuthService.loginByPhone', () => {
   it('throws when user is not found by phone', async () => {
     const { service } = createService(undefined);
 
-    await expect(service.loginByPhone(PHONE)).rejects.toThrow();
+    await expect(
+      service.loginByPhone(PHONE, { tenantId: 't1' }),
+    ).rejects.toThrow();
   });
 
   it('queries both `digits` and `+digits` forms for compat with legacy docs', async () => {
-    const { service, whereCalls } = createService(baseDoc('+924932128'));
+    const { service, whereCalls } = createService({
+      ...baseDoc('+924932128'),
+      tenantId: 't1',
+    });
 
-    await service.loginByPhone('924932128');
+    await service.loginByPhone('924932128', { tenantId: 't1' });
 
     expect(whereCalls).toContainEqual({
       field: 'phone',
@@ -152,18 +160,24 @@ describe('AuthService.loginByPhone', () => {
   });
 
   it('finds a legacy doc stored as `+924932128` when the caller dials `924932128`', async () => {
-    const { service } = createService(baseDoc('+924932128'));
+    const { service } = createService({
+      ...baseDoc('+924932128'),
+      tenantId: 't1',
+    });
 
-    const result = await service.loginByPhone('924932128');
+    const result = await service.loginByPhone('924932128', { tenantId: 't1' });
 
     expect(result).toMatchObject({ token: 'session-token-123' });
     expect(result.user).toMatchObject({ id: USER_ID, role: 'usuario' });
   });
 
   it('finds a digits-only doc', async () => {
-    const { service } = createService(baseDoc('924932128'));
+    const { service } = createService({
+      ...baseDoc('924932128'),
+      tenantId: 't1',
+    });
 
-    const result = await service.loginByPhone('924932128');
+    const result = await service.loginByPhone('924932128', { tenantId: 't1' });
 
     expect(result).toMatchObject({ token: 'session-token-123' });
     expect(result.user).toMatchObject({ id: USER_ID, role: 'usuario' });
@@ -190,6 +204,19 @@ describe('AuthService.loginByPhone', () => {
     await expect(
       service.loginByPhone('924932128', { campaignSlug: 'missing' }),
     ).rejects.toMatchObject({ status: 404 });
+  });
+
+  // adviento-config-cleanup S7: sin scope el lookup con `limit(1)` sería
+  // global y podría devolver el primer match de CUALQUIER negocio.
+  it('rejects a login without tenant scope with 400', async () => {
+    const { service } = createService({
+      ...baseDoc(PHONE),
+      tenantId: 't1',
+    });
+
+    await expect(service.loginByPhone(PHONE)).rejects.toMatchObject({
+      status: 400,
+    });
   });
 });
 

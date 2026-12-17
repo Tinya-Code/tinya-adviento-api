@@ -20,37 +20,19 @@ describe('default-campaign.factory', () => {
     expect(campaign.config.negocio?.prefijo).toBe('CAFE');
   });
 
-  it('writes the fixed diseno group: tipo arbol and the fixed keys preserved', () => {
+  // adviento-config-cleanup S3: `diseno` sólo conserva `tipo` — el resto
+  // (icono, columnas, mapa…) es UI del frontend y vive en DESIGN_DEFAULT.
+  it('writes only diseno.tipo; the rest of the board is frontend-owned', () => {
     const campaign = buildDefaultCampaign({
       tenantId: 't_1234',
       tenantName: 'Café Sol',
     });
-    const diseno = campaign.config.diseno;
-    expect(diseno?.tipo).toBe('arbol');
-    expect(diseno).toEqual({
-      tipo: 'arbol',
-      icono: '🎁',
-      columnas: 6,
-      separacion: 12,
-      radio: 14,
-      mezclar: false,
-      semilla: 7,
-      mosaico: ['2x2', '1x1', '1x1', '1x2', '2x1', '1x1', '1x1', '1x1'],
-      tetrisColumnas: 8,
-      mapa: [
-        '...AA...',
-        '..BAAC..',
-        '..BBCC..',
-        '.DDEEFF.',
-        '.DGEEHF.',
-        'IGGJJHHK',
-        'IIIJJKKK',
-        '...LL...',
-      ],
-    });
+    expect(campaign.config.diseno).toEqual({ tipo: 'arbol' });
   });
 
-  it('writes the fixed pagina, intro and nieve groups', () => {
+  // adviento-config-cleanup S1-S2: `nieve` desaparece y `intro` sólo
+  // conserva `animacion` (lo único que el API debe escoger).
+  it('writes the fixed pagina and the slim intro group, without nieve', () => {
     const campaign = buildDefaultCampaign({
       tenantId: 't_1234',
       tenantName: 'Café Sol',
@@ -60,31 +42,8 @@ describe('default-campaign.factory', () => {
       subtitulo: 'Cada día una sorpresa para ti',
       pie: 'Promociones sujetas a las condiciones de cada cupón.',
     });
-    expect(campaign.config.intro).toEqual({
-      activa: true,
-      animacion: 'santa',
-      globo: '¡Jo, jo, jo!',
-      duracion: 6,
-      frecuencia: 'siempre',
-      mensajes: {
-        antes: '{negocio} está preparando tus sorpresas. ¡Empezamos el {inicio}!',
-        campana:
-          '{negocio} tiene una sorpresa para ti hoy. Faltan {faltan} para Navidad.',
-        navidad: '¡Feliz Navidad! De parte de toda la familia de {negocio}.',
-        anioNuevo:
-          '{negocio} te desea un próspero Año Nuevo. ¡Gracias por acompañarnos!',
-        cualquier:
-          'En {negocio} siempre es un buen día para consentirte. ¡Qué alegría verte!',
-      },
-    });
-    expect(campaign.config.nieve).toEqual({
-      activa: true,
-      cantidad: 140,
-      velocidad: 1,
-      tamano: 2.5,
-      viento: 0.3,
-      color: '#ffffff',
-    });
+    expect(campaign.config.intro).toEqual({ animacion: 'santa' });
+    expect(campaign.config.nieve).toBeUndefined();
   });
 
   it('seeds exactly days 1..12 keyed as strings, each carrying its day number', () => {
@@ -100,15 +59,39 @@ describe('default-campaign.factory', () => {
     }
   });
 
-  it('marks day 6 and day 10 as enlace; day 10 has no titulo; day 1 discount is nxm', () => {
+  // adviento-config-cleanup S6: los tipos y la forma del template; el
+  // contenido en sí es temática de salón de belleza (ver test siguiente).
+  it('marks day 6, 9 and 10 as enlace; day 10 has no titulo; day 1 discount is percent', () => {
     const campaign = buildDefaultCampaign({
       tenantId: 't_1234',
       tenantName: 'Café Sol',
     });
     expect(campaign.config.dias['6']?.tipo).toBe('enlace');
+    expect(campaign.config.dias['9']?.tipo).toBe('enlace');
     expect(campaign.config.dias['10']?.tipo).toBe('enlace');
     expect('titulo' in (campaign.config.dias['10'] ?? {})).toBe(false);
-    expect(campaign.config.dias['1']?.discount?.type).toBe('nxm');
+    expect(campaign.config.dias['1']?.discount?.type).toBe('percent');
+  });
+
+  // S6: temática de manicurista/peluquera/salón y descuentos SENSATOS —
+  // nada de 2x1, gratis ni 50%: máximo 15% o S/15 de descuento fijo.
+  it('seeds salon-themed days with moderate discounts, no giveaways', () => {
+    const campaign = buildDefaultCampaign({
+      tenantId: 't_1234',
+      tenantName: 'Café Sol',
+    });
+    const dias = Object.values(campaign.config.dias);
+    const cupones = dias.filter((dia) => dia.tipo === 'cupon');
+    expect(cupones).toHaveLength(5);
+    for (const cupon of cupones) {
+      expect(['percent', 'fixed']).toContain(cupon.discount?.type);
+      const value = cupon.discount?.value ?? 0;
+      expect(value).toBeLessThanOrEqual(15);
+    }
+    expect(campaign.config.dias['1']?.titulo).toBe('Manicura gel');
+    expect(campaign.config.dias['1']?.beneficio).toBe('10% OFF');
+    expect(campaign.config.dias['5']?.titulo).toBe('Corte y peinado');
+    expect(campaign.config.dias['12']?.texto).toContain('Gracias');
   });
 
   it('contains no removed groups: redes, contacto, colores, canje, negocio.direccion', () => {

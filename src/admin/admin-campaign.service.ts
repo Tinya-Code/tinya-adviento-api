@@ -83,6 +83,9 @@ export class AdminCampaignService {
     }
 
     const previousTotalDias = campaign.config?.calendario?.totalDias ?? 0;
+    // mergeCampaignUpdate runs sanitizeCampaignConfig, which also strips the
+    // frontend-owned UI groups (adviento-config-cleanup S1-S3): a legacy
+    // document is cleaned on its first save.
     const nextConfig = mergeCampaignUpdate(campaign.config, candidateConfig);
     const incomingCalendario = candidateConfig['calendario'] as
       | { preset?: string }
