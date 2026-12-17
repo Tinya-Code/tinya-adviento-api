@@ -292,4 +292,9 @@ export class AuthService {
     }
     return body.localId;
   }
+
+  async cleanupExpiredSessions(): Promise<{ deleted: number }> {
+    const deleted = await this.sessionService.cleanupExpiredSessions();
+    return { deleted };
+  }
 }

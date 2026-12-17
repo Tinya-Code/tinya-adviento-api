@@ -95,4 +95,12 @@ export class AuthController {
   async me(@CurrentUser() user: SessionUser) {
     return { user: await this.authService.enrichSessionUser(user) };
   }
+
+  @Post('sessions/cleanup')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(SessionAuthGuard, RolesGuard)
+  @Roles('superadmin')
+  cleanupExpiredSessions() {
+    return this.authService.cleanupExpiredSessions();
+  }
 }

@@ -121,11 +121,12 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 - Website - [https://nestjs.com](https://nestjs.com/)
 - Twitter - [@nestframework](https://twitter.com/nestframework)
 
-## Firestore TTL (`sessions`)
+## Session Cleanup (Spark & Blaze)
 
-Session documents in `sessions` store `expiresAt` as a Firestore `Timestamp` (via JS `Date`) so expired records are removed automatically by Firestore TTL. The project wires [firebase.json](./firebase.json) to [firestore.indexes.json](./firestore.indexes.json).
+Expired documents in `sessions` are cleaned up in two compatible ways depending on your Firebase plan:
 
-Enable TTL in the target Firebase / GCP project once:
+- **Spark (free plan, default):** `SessionService` deletes expired `sessions` records automatically in batches of up to 100 on `createSession`, throttled by `SESSION_CLEANUP_INTERVAL_SECONDS` (default `900`, i.e., every 15 minutes). You can also trigger a manual or cron sweep via `POST /api/v1/auth/sessions/cleanup` (`superadmin` only).
+- **Blaze (paid plan, optional):** Session `expiresAt` is stored as a Firestore `Timestamp` (`Date`), so you can enable server-side Firestore TTL once and optionally set `SESSION_CLEANUP_INTERVAL_SECONDS=0`:
 
 ```bash
 firebase deploy --only firestore:indexes --project <PROJECT_ID>
