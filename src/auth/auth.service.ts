@@ -100,6 +100,11 @@ export class AuthService {
    * id: admin sessions get `tenants/{tenantId}.name` attached for auth
    * responses (`login`, `me`). Clients and superadmins pass through with no
    * extra read; a missing tenant doc leaves the user unchanged.
+   *
+   * multi-tenant-links S8 — admin sessions also carry `campaignSlug`
+   * (resolved one-campaign-per-tenant, same shape as `resolveTenantCampaign`)
+   * so the client can redirect to its business without reading the
+   * environment. Best-effort: a tenant without a campaign simply omits it.
    */
   async enrichSessionUser(user: SessionUser): Promise<SessionUser> {
     if (user.role !== 'admin' || !user.tenantId) return user;
@@ -110,7 +115,15 @@ export class AuthService {
     const name = snapshot.exists
       ? (snapshot.data() as { name?: string }).name
       : undefined;
-    return name ? { ...user, tenantName: name } : user;
+    const enriched: SessionUser = name ? { ...user, tenantName: name } : user;
+
+    const campaigns = await this.firebaseService.firestore
+      .collection('campaigns')
+      .where('tenantId', '==', user.tenantId)
+      .limit(1)
+      .get();
+    const slug = campaigns.docs[0]?.data().slug as string | undefined;
+    return slug ? { ...enriched, campaignSlug: slug } : enriched;
   }
 
   /**

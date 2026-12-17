@@ -244,7 +244,39 @@ describe('AuthService.enrichSessionUser (S8)', () => {
     return (name: string) =>
       name === 'tenants'
         ? { doc: vi.fn(() => ({ get: async () => ({ exists: Boolean(data), data: () => data }) })) }
+        : name === 'campaigns'
+          ? campaignsReturning([])(name)
+          : {};
+  }
+
+  /**
+   * multi-tenant-links S8: campaigns resolve by `tenantId` (one campaign
+   * per tenant, same shape as `resolveTenantCampaign`).
+   */
+  function campaignsReturning(slugs: string[]) {
+    return (name: string) =>
+      name === 'campaigns'
+        ? {
+            where: vi.fn(() => ({
+              limit: vi.fn(() => ({
+                get: async () => ({
+                  docs: slugs.map((slug) => ({ data: () => ({ slug }) })),
+                }),
+              })),
+            })),
+          }
         : {};
+  }
+
+  function enrichService(
+    tenants: Record<string, unknown> | undefined,
+    slugs: string[],
+  ) {
+    return createEnrichService((name) => {
+      const tenantsPart = tenantsReturning(tenants)(name);
+      if (name === 'campaigns') return campaignsReturning(slugs)(name);
+      return tenantsPart;
+    });
   }
 
   it('attaches the business name for an admin session', async () => {
@@ -289,6 +321,38 @@ describe('AuthService.enrichSessionUser (S8)', () => {
 
     expect(out).toEqual(ADMIN);
     expect(out.tenantName).toBeUndefined();
+  });
+
+  // multi-tenant-links S8: the session carries the business slug so the
+  // client can redirect without reading the environment.
+  it('attaches campaignSlug resolved from the tenant campaign', async () => {
+    const { service } = enrichService({ name: 'Café Sol' }, ['aviento']);
+
+    const out = await service.enrichSessionUser(ADMIN);
+
+    expect(out.campaignSlug).toBe('aviento');
+    expect(out.tenantName).toBe('Café Sol');
+  });
+
+  it('omits campaignSlug when the tenant has no campaign', async () => {
+    const { service } = enrichService({ name: 'Café Sol' }, []);
+
+    const out = await service.enrichSessionUser(ADMIN);
+
+    expect(out.tenantName).toBe('Café Sol');
+    expect(out.campaignSlug).toBeUndefined();
+  });
+
+  it('does not resolve a slug for a client session', async () => {
+    const { service } = enrichService({ name: 'Café Sol' }, ['aviento']);
+
+    const out = await service.enrichSessionUser({
+      ...ADMIN,
+      id: 'u1',
+      role: 'usuario',
+    });
+
+    expect(out.campaignSlug).toBeUndefined();
   });
 });
 

@@ -8,6 +8,11 @@ export interface SessionUser {
   tenantId?: string;
   /** Business name of the admin's tenant (S8): scope switcher label source. */
   tenantName?: string;
+  /**
+   * Campaign slug of the admin's tenant (multi-tenant-links S8): lets the
+   * client redirect without reading the environment.
+   */
+  campaignSlug?: string;
 }
 
 export interface FirebaseCaller {
