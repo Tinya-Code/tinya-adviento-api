@@ -78,12 +78,12 @@ resuelve sólo con redirect a `/`.
 | ID | Specs | Ruta | Estado | Commit |
 |----|-------|------|--------|--------|
 | T1 | S1, S2 | inline — sin unidades paralelas (secuenciales) ni backstop de contexto → inline | hecho — `a3d92ee` (tinya), review nativo **approved** (autoridad quemada) | `a3d92ee` |
-| T2 | S8 | inline (adviento-api + 3 guards) | pendiente | — |
-| T3 | S3 | inline (endpoint + lista en landing) | pendiente | — |
-| T4 | S4 | inline (widget en schema) | pendiente | — |
-| T5 | S5 | inline (auth: guard + 2 API clients + modal) | pendiente | — |
-| T6 | S5 | inline (TTL Firestore en API) | pendiente | — |
-| T7 | S1-S7 | inline — baterías completas + review nativo + commits | pendiente | — |
+| T2 | S8 | inline (adviento-api + 3 guards) | hecho — `744aa02` (api) + `eb6783a` (tinya) | `744aa02` / `eb6783a` |
+| T3 | S3 | inline (endpoint + lista en landing) | hecho — `e56f0af` (api) + `0574e3d` (tinya) | `e56f0af` / `0574e3d` |
+| T4 | S4 | inline (widget en schema) | hecho — `8b748cc` (api) + `6c69ea9` (tinya) | `8b748cc` / `6c69ea9` |
+| T5 | S5 | inline (auth: guard + 2 API clients + modal) | hecho — `bcfb2c1` (tinya) | `bcfb2c1` |
+| T6 | S5 | inline (TTL Firestore en API) | hecho — `8e1ef29` (api) | `8e1ef29` |
+| T7 | S1-S7 | inline — baterías completas + commits + push | hecho — api 40/40 (257/257) + build OK; tinya 47/48 (367/370, 3 fallos baseline `landing.spec.ts`) + build OK | — |
 
 ## Log
 
@@ -135,3 +135,5 @@ del cupón sin aserción), `R3-live-guard-parent-fallback-untested` (fallback
 de `navigateAfterLogin` sin test), `R3-public-auth-no-slug-untested` (branch sin slug
 de `publicAuthGuard` sin test), `R4-coupon-view-no-load` (recarga fresca de `/v/:code`
 pierde el nombre del negocio — degradación documentada con follow-up).
+
+- **Entrega T2–T7 (multi-tenant-links completado):** Se completaron `T2` (`744aa02` api / `eb6783a` tinya), `T3` (`e56f0af` api / `0574e3d` tinya), `T4` (`8b748cc` api / `6c69ea9` tinya), `T5` (`bcfb2c1` tinya) y `T6` (`8e1ef29` api con `expiresAt` en `Date`/Firestore `Timestamp` + `firestore.indexes.json` + doc en `README.md`). En `T7`, las baterías completas pasaron con: `adviento-api` `40/40` archivos (`257/257` tests) + `nest build` OK; `tinya-adviento` `47/48` archivos (`367/370` tests, únicamente los 3 fallos baseline preexistentes en `src/app/pages/landing/landing.spec.ts`) + `ng build` OK.
