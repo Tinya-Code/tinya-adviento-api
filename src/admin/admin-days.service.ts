@@ -5,6 +5,7 @@ import { SessionUser } from '../common/types/auth.types.js';
 import { DayContent } from '../common/types/campaign.types.js';
 import { FirebaseService } from '../firebase/firebase.service.js';
 import { resolveTenantCampaign } from './admin-campaign.helper.js';
+import { paginate, type EnvelopeList } from '../common/envelope/envelope.js';
 import { CreateDayDto, UpdateDayDto } from './dto/day-content.dto.js';
 
 /**
@@ -35,7 +36,8 @@ export class AdminDaysService {
   async listDays(
     user: SessionUser,
     requestedTenantId?: string,
-  ): Promise<DayContent[]> {
+    params?: { limit?: number; cursor?: string },
+  ): Promise<EnvelopeList<DayContent>> {
     const campaign = await resolveTenantCampaign(
       this.firebaseService,
       user,
@@ -45,7 +47,9 @@ export class AdminDaysService {
     const days = Object.values(campaign.config?.dias ?? {});
     const totalDias = campaign.config?.calendario?.totalDias ?? 0;
     const visible = totalDias > 0 ? days.filter((d) => d.day <= totalDias) : days;
-    return visible.sort((a, b) => a.day - b.day);
+    const sorted = visible.sort((a, b) => a.day - b.day);
+
+    return paginate(sorted, params, (d) => String(d.day));
   }
 
   async getDay(

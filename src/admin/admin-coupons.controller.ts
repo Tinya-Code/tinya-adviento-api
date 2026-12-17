@@ -22,6 +22,7 @@ import { RolesGuard } from '../common/guards/roles/roles.guard.js';
 import { SessionAuthGuard } from '../common/guards/session-auth/session-auth.guard.js';
 import { RenewedTokenInterceptor } from '../common/interceptors/renewed-token/renewed-token.interceptor.js';
 import type { SessionUser } from '../common/types/auth.types.js';
+import { envelopeItem } from '../common/envelope/envelope.js';
 import { AdminCouponsService } from './admin-coupons.service.js';
 import { UpdateCouponStatusDto } from './dto/update-coupon-status.dto.js';
 
@@ -37,17 +38,22 @@ export class AdminCouponsController {
   listCoupons(
     @CurrentUser() user: SessionUser,
     @Query('tenantId') tenantId?: string,
+    @Query('limit') limit?: string,
+    @Query('cursor') cursor?: string,
   ) {
-    return this.couponsService.listCoupons(user, tenantId);
+    return this.couponsService.listCoupons(user, tenantId, {
+      limit: limit ? Number(limit) : undefined,
+      cursor,
+    });
   }
 
   @Get('coupons/:key')
-  getCoupon(
+  async getCoupon(
     @CurrentUser() user: SessionUser,
     @Param('key') key: string,
     @Query('tenantId') tenantId?: string,
   ) {
-    return this.couponsService.getCoupon(user, key, tenantId);
+    return envelopeItem(await this.couponsService.getCoupon(user, key, tenantId));
   }
 
   @Get('redemptions.csv')
@@ -65,47 +71,52 @@ export class AdminCouponsController {
   listRedemptions(
     @CurrentUser() user: SessionUser,
     @Query('tenantId') tenantId?: string,
+    @Query('limit') limit?: string,
+    @Query('cursor') cursor?: string,
   ) {
-    return this.couponsService.listRedemptions(user, tenantId);
+    return this.couponsService.listRedemptions(user, tenantId, {
+      limit: limit ? Number(limit) : undefined,
+      cursor,
+    });
   }
 
   @Get('redemptions/:key')
-  getRedemption(
+  async getRedemption(
     @CurrentUser() user: SessionUser,
     @Param('key') key: string,
     @Query('tenantId') tenantId?: string,
   ) {
-    return this.couponsService.getRedemption(user, key, tenantId);
+    return envelopeItem(await this.couponsService.getRedemption(user, key, tenantId));
   }
 
   @Post('coupons/:code/redeem')
   @HttpCode(HttpStatus.OK)
-  redeemCoupon(
+  async redeemCoupon(
     @CurrentUser() user: SessionUser,
     @Param('code') code: string,
     @Query('tenantId') tenantId?: string,
   ) {
-    return this.couponsService.redeemCoupon(user, code, tenantId);
+    return envelopeItem(await this.couponsService.redeemCoupon(user, code, tenantId));
   }
 
   @Put('coupons/:key')
-  updateCouponStatus(
+  async updateCouponStatus(
     @CurrentUser() user: SessionUser,
     @Param('key') key: string,
     @Body() dto: UpdateCouponStatusDto,
     @Query('tenantId') tenantId?: string,
   ) {
-    return this.couponsService.updateCouponStatus(user, key, dto.status, tenantId);
+    return envelopeItem(await this.couponsService.updateCouponStatus(user, key, dto.status, tenantId));
   }
 
   /** Partial update (S1): same handler as PUT — merge semantics are the contract. */
   @Patch('coupons/:key')
-  patchCouponStatus(
+  async patchCouponStatus(
     @CurrentUser() user: SessionUser,
     @Param('key') key: string,
     @Body() dto: UpdateCouponStatusDto,
     @Query('tenantId') tenantId?: string,
   ) {
-    return this.couponsService.updateCouponStatus(user, key, dto.status, tenantId);
+    return envelopeItem(await this.couponsService.updateCouponStatus(user, key, dto.status, tenantId));
   }
 }

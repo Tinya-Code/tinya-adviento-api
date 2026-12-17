@@ -85,7 +85,7 @@ describe('AdminUsersService.listUsers', () => {
 
     const result = await service.listUsers(SUPERADMIN);
 
-    expect(result).toEqual([
+    expect(result.data).toEqual([
       { id: 'u1', name: 'Ana Pérez', phone: '+5491111111111', role: 'usuario', active: true },
     ]);
   });
@@ -99,7 +99,7 @@ describe('AdminUsersService.listUsers', () => {
 
     const result = await service.listUsers(SUPERADMIN);
 
-    expect(result.map((row) => row.name)).toEqual(['Ana Pérez', 'Beto', 'Zoe']);
+    expect(result.data.map((row) => row.name)).toEqual(['Ana Pérez', 'Beto', 'Zoe']);
   });
 
   it('defaults missing name and phone to an empty string', async () => {
@@ -109,7 +109,7 @@ describe('AdminUsersService.listUsers', () => {
 
     const result = await service.listUsers(SUPERADMIN);
 
-    expect(result).toEqual([{ id: 'u_min', name: '', phone: '', role: 'usuario', active: true }]);
+    expect(result.data).toEqual([{ id: 'u_min', name: '', phone: '', role: 'usuario', active: true }]);
   });
 
   it('excludes tenant-less legacy rows from the global list (S10)', async () => {
@@ -120,7 +120,7 @@ describe('AdminUsersService.listUsers', () => {
 
     const result = await service.listUsers(SUPERADMIN);
 
-    expect(result.map((row) => row.id)).toEqual(['u_a']);
+    expect(result.data.map((row) => row.id)).toEqual(['u_a']);
   });
 
   it('scopes a normal admin to their own session tenant (S4)', async () => {
@@ -132,7 +132,7 @@ describe('AdminUsersService.listUsers', () => {
 
     const result = await service.listUsers(adminWith('tenant-1'));
 
-    expect(result.map((row) => row.id)).toEqual(['u_ana']);
+    expect(result.data.map((row) => row.id)).toEqual(['u_ana']);
   });
 
   it('ignores a spoofed ?tenantId from a normal admin (session tenant wins)', async () => {
@@ -161,7 +161,7 @@ describe('AdminUsersService.listUsers', () => {
 
     const result = await service.listUsers(SUPERADMIN, 'tenant-2');
 
-    expect(result.map((row) => row.id)).toEqual(['u_ana']);
+    expect(result.data.map((row) => row.id)).toEqual(['u_ana']);
   });
 });
 

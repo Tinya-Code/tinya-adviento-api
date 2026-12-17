@@ -3,6 +3,7 @@ import { UserDocument } from '../auth/identity-resolution.service.js';
 import { UserRole } from '../common/types/auth.types.js';
 import { AdminHttpException } from '../common/exceptions/admin-http.exception.js';
 import { FirebaseService } from '../firebase/firebase.service.js';
+import { paginate, type EnvelopeList } from '../common/envelope/envelope.js';
 import { UpdateAdminUserDto } from './dto/update-admin-user.dto.js';
 
 /** Client account row as the admin engine's list view consumes it. */
@@ -79,7 +80,8 @@ export class AdminUsersService {
   async listUsers(
     caller: ClientUserCaller,
     requestedTenantId?: string,
-  ): Promise<ClientUserResponse[]> {
+    params?: { limit?: number; cursor?: string },
+  ): Promise<EnvelopeList<ClientUserResponse>> {
     const tenantScope = this.tenantScope(caller, requestedTenantId);
     const roleQuery = this.usersCollection.where('role', '==', 'usuario');
     const snap = await (tenantScope
@@ -87,12 +89,14 @@ export class AdminUsersService {
       : roleQuery
     ).get();
 
-    return snap.docs
+    const records = snap.docs
       // S10: tenant-less legacy rows are not tenant data — they stay out of
       // the global list (the owner deletes the rows themselves, S2).
       .filter((doc) => tenantScope || Boolean((doc.data() as UserDocument).tenantId))
       .map((doc) => this.toClientUser(doc.id, doc.data() as UserDocument))
       .sort((a, b) => a.name.localeCompare(b.name));
+
+    return paginate(records, params, (r) => r.id);
   }
 
   /** Single-row read for the edit form (S4): same tenant ownership as update. */

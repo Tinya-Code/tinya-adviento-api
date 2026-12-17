@@ -45,6 +45,6 @@ describe('SuperTenantsController', () => {
 
     expect(tenantsService.updateTenant).toHaveBeenCalledOnce();
     expect(tenantsService.updateTenant).toHaveBeenCalledWith('k1', dto);
-    expect(result).toBe(expected);
+    expect(result).toEqual({ data: expected });
   });
 });

@@ -45,6 +45,6 @@ describe('SuperAdminsController', () => {
 
     expect(adminsService.updateAdmin).toHaveBeenCalledOnce();
     expect(adminsService.updateAdmin).toHaveBeenCalledWith('u1', dto);
-    expect(result).toBe(expected);
+    expect(result).toEqual({ data: expected });
   });
 });

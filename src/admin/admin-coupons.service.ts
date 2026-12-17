@@ -13,6 +13,7 @@ import { toPublicCoupon } from '../coupons/coupon-code.util.js';
 import { CouponsService } from '../coupons/coupons.service.js';
 import { FirebaseService } from '../firebase/firebase.service.js';
 import { resolveTenantCampaign } from './admin-campaign.helper.js';
+import { paginate, type EnvelopeList } from '../common/envelope/envelope.js';
 
 export interface AdminCoupon extends PublicCoupon {
   clientId: string;
@@ -45,7 +46,8 @@ export class AdminCouponsService {
   async listCoupons(
     user: SessionUser,
     requestedTenantId?: string,
-  ): Promise<AdminCoupon[]> {
+    params?: { limit?: number; cursor?: string },
+  ): Promise<EnvelopeList<AdminCoupon>> {
     const campaign = await resolveTenantCampaign(
       this.firebaseService,
       user,
@@ -57,9 +59,11 @@ export class AdminCouponsService {
       .where('campaignId', '==', campaign.id)
       .get();
 
-    return snap.docs
+    const records = snap.docs
       .map((doc) => this.toAdminCoupon(doc.data() as CouponDocument))
       .sort((a, b) => a.day - b.day);
+
+    return paginate(records, params, (c) => c.code);
   }
 
   async getCoupon(
@@ -172,7 +176,8 @@ export class AdminCouponsService {
   async listRedemptions(
     user: SessionUser,
     requestedTenantId?: string,
-  ): Promise<RedemptionItem[]> {
+    params?: { limit?: number; cursor?: string },
+  ): Promise<EnvelopeList<RedemptionItem>> {
     const campaign = await resolveTenantCampaign(
       this.firebaseService,
       user,
@@ -185,9 +190,11 @@ export class AdminCouponsService {
       .where('status', '==', 'redeemed')
       .get();
 
-    return snap.docs
+    const records = snap.docs
       .map((doc) => this.toRedemption(doc.data() as CouponDocument))
       .sort((a, b) => b.at.localeCompare(a.at));
+
+    return paginate(records, params, (r) => r.id);
   }
 
   async getRedemption(
@@ -230,7 +237,7 @@ export class AdminCouponsService {
   ): Promise<string> {
     const redemptions = await this.listRedemptions(user, requestedTenantId);
     const header = 'id,couponId,redeemedBy,at';
-    const rows = redemptions.map((item) =>
+    const rows = redemptions.data.map((item) =>
       [
         escapeCsvCell(item.id),
         escapeCsvCell(item.couponId),

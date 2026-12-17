@@ -47,6 +47,6 @@ describe('AdminDaysController', () => {
 
     expect(daysService.updateDay).toHaveBeenCalledOnce();
     expect(daysService.updateDay).toHaveBeenCalledWith(user, '3', dto, 't1');
-    expect(result).toBe(expected);
+    expect(result).toEqual({ data: expected });
   });
 });

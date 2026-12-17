@@ -10,6 +10,7 @@ import {
   CreateSuperAdminDto,
   UpdateSuperAdminDto,
 } from './dto/super-admin.dto.js';
+import { paginate, type EnvelopeList } from '../common/envelope/envelope.js';
 
 export interface AdminUserResponse {
   uid: string;
@@ -41,14 +42,18 @@ export class SuperAdminsService {
     return this.firebaseService.firestore.collection('tenants');
   }
 
-  async listAdmins(): Promise<AdminUserResponse[]> {
+  async listAdmins(
+    params?: { limit?: number; cursor?: string },
+  ): Promise<EnvelopeList<AdminUserResponse>> {
     const snap = await this.usersCollection
       .where('role', 'in', ['admin', 'superadmin'])
       .get();
 
-    return snap.docs.map((doc) =>
+    const records = snap.docs.map((doc) =>
       this.toAdminUserResponse(doc.id, doc.data() as UserDocument),
     );
+
+    return paginate(records, params, (r) => r.uid);
   }
 
   async getAdmin(uid: string): Promise<AdminUserResponse> {

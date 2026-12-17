@@ -45,6 +45,6 @@ describe('AdminCampaignController', () => {
 
     expect(campaignService.updateCurrentCampaign).toHaveBeenCalledOnce();
     expect(campaignService.updateCurrentCampaign).toHaveBeenCalledWith(user, body, 't1');
-    expect(result).toBe(expected);
+    expect(result).toEqual({ data: expected });
   });
 });

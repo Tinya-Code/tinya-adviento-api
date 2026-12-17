@@ -21,6 +21,7 @@ import { RolesGuard } from '../common/guards/roles/roles.guard.js';
 import { SessionAuthGuard } from '../common/guards/session-auth/session-auth.guard.js';
 import { RenewedTokenInterceptor } from '../common/interceptors/renewed-token/renewed-token.interceptor.js';
 import type { SessionUser } from '../common/types/auth.types.js';
+import { envelopeItem } from '../common/envelope/envelope.js';
 import { AdminDaysService } from './admin-days.service.js';
 import { CreateDayDto, UpdateDayDto } from './dto/day-content.dto.js';
 
@@ -36,48 +37,53 @@ export class AdminDaysController {
   listDays(
     @CurrentUser() user: SessionUser,
     @Query('tenantId') tenantId?: string,
+    @Query('limit') limit?: string,
+    @Query('cursor') cursor?: string,
   ) {
-    return this.daysService.listDays(user, tenantId);
+    return this.daysService.listDays(user, tenantId, {
+      limit: limit ? Number(limit) : undefined,
+      cursor,
+    });
   }
 
   @Get(':key')
-  getDay(
+  async getDay(
     @CurrentUser() user: SessionUser,
     @Param('key') key: string,
     @Query('tenantId') tenantId?: string,
   ) {
-    return this.daysService.getDay(user, key, tenantId);
+    return envelopeItem(await this.daysService.getDay(user, key, tenantId));
   }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  createDay(
+  async createDay(
     @CurrentUser() user: SessionUser,
     @Body() dto: CreateDayDto,
     @Query('tenantId') tenantId?: string,
   ) {
-    return this.daysService.createDay(user, dto, tenantId);
+    return envelopeItem(await this.daysService.createDay(user, dto, tenantId));
   }
 
   @Put(':key')
-  updateDay(
+  async updateDay(
     @CurrentUser() user: SessionUser,
     @Param('key') key: string,
     @Body() dto: UpdateDayDto,
     @Query('tenantId') tenantId?: string,
   ) {
-    return this.daysService.updateDay(user, key, dto, tenantId);
+    return envelopeItem(await this.daysService.updateDay(user, key, dto, tenantId));
   }
 
   /** Partial update (S1): same handler as PUT — merge semantics are the contract. */
   @Patch(':key')
-  patchDay(
+  async patchDay(
     @CurrentUser() user: SessionUser,
     @Param('key') key: string,
     @Body() dto: UpdateDayDto,
     @Query('tenantId') tenantId?: string,
   ) {
-    return this.daysService.updateDay(user, key, dto, tenantId);
+    return envelopeItem(await this.daysService.updateDay(user, key, dto, tenantId));
   }
 
   @Delete(':key')

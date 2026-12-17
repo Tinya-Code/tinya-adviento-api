@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   UseFilters,
   UseGuards,
   UseInterceptors,
@@ -18,6 +19,7 @@ import { AdminExceptionFilter } from '../common/filters/admin-exception/admin-ex
 import { RolesGuard } from '../common/guards/roles/roles.guard.js';
 import { SessionAuthGuard } from '../common/guards/session-auth/session-auth.guard.js';
 import { RenewedTokenInterceptor } from '../common/interceptors/renewed-token/renewed-token.interceptor.js';
+import { envelopeItem } from '../common/envelope/envelope.js';
 import {
   CreateSuperAdminDto,
   UpdateSuperAdminDto,
@@ -33,30 +35,36 @@ export class SuperAdminsController {
   constructor(private readonly adminsService: SuperAdminsService) {}
 
   @Get()
-  listAdmins() {
-    return this.adminsService.listAdmins();
+  listAdmins(
+    @Query('limit') limit?: string,
+    @Query('cursor') cursor?: string,
+  ) {
+    return this.adminsService.listAdmins({
+      limit: limit ? Number(limit) : undefined,
+      cursor,
+    });
   }
 
   @Get(':key')
-  getAdmin(@Param('key') key: string) {
-    return this.adminsService.getAdmin(key);
+  async getAdmin(@Param('key') key: string) {
+    return envelopeItem(await this.adminsService.getAdmin(key));
   }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  createAdmin(@Body() dto: CreateSuperAdminDto) {
-    return this.adminsService.createAdmin(dto);
+  async createAdmin(@Body() dto: CreateSuperAdminDto) {
+    return envelopeItem(await this.adminsService.createAdmin(dto));
   }
 
   @Put(':key')
-  updateAdmin(@Param('key') key: string, @Body() dto: UpdateSuperAdminDto) {
-    return this.adminsService.updateAdmin(key, dto);
+  async updateAdmin(@Param('key') key: string, @Body() dto: UpdateSuperAdminDto) {
+    return envelopeItem(await this.adminsService.updateAdmin(key, dto));
   }
 
   /** Partial update (S1): same handler as PUT — merge semantics are the contract. */
   @Patch(':key')
-  patchAdmin(@Param('key') key: string, @Body() dto: UpdateSuperAdminDto) {
-    return this.adminsService.updateAdmin(key, dto);
+  async patchAdmin(@Param('key') key: string, @Body() dto: UpdateSuperAdminDto) {
+    return envelopeItem(await this.adminsService.updateAdmin(key, dto));
   }
 
   @Delete(':key')

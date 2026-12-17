@@ -3,6 +3,7 @@ import { buildDefaultCampaign } from '../campaigns/default-campaign.factory.js';
 import { AdminHttpException } from '../common/exceptions/admin-http.exception.js';
 import { nowIsoUtc } from '../common/utils/date.util.js';
 import { FirebaseService } from '../firebase/firebase.service.js';
+import { paginate } from '../common/envelope/envelope.js';
 import { CreateTenantDto, UpdateTenantDto } from './dto/tenant.dto.js';
 
 export interface TenantRecord {
@@ -36,13 +37,10 @@ export interface ListTenantsParams {
   cursor?: string;
 }
 
-/** Paginated page of tenants. */
+/** Paginated page of tenants: `{ data, meta: { total, nextCursor } }` (S7). */
 export interface TenantPage {
-  items: TenantRecord[];
-  /** Id of the last returned item when more results remain; absent otherwise. */
-  nextCursor?: string;
-  /** Total number of items matching the search (before pagination). */
-  total: number;
+  data: TenantRecord[];
+  meta: { total: number; nextCursor: string | null };
 }
 
 @Injectable()
@@ -69,24 +67,9 @@ export class SuperTenantsService {
 
     const total = records.length;
 
-    // Cursor: start after the doc with this id.
-    let startIndex = 0;
-    if (params?.cursor) {
-      const cursorIndex = records.findIndex((r) => r.id === params.cursor);
-      startIndex = cursorIndex >= 0 ? cursorIndex + 1 : records.length;
-    }
-    records = records.slice(startIndex);
+    const page = paginate(records, { limit: params?.limit, cursor: params?.cursor }, (r) => r.id);
 
-    // Limit: cap the page size.
-    const limit = params?.limit ?? records.length;
-    const page = records.slice(0, limit);
-
-    const nextCursor =
-      page.length === limit && startIndex + page.length < total
-        ? page[page.length - 1]?.id
-        : undefined;
-
-    return { items: page, nextCursor, total };
+    return page;
   }
 
   async getTenant(key: string): Promise<TenantRecord> {

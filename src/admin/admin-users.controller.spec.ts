@@ -28,7 +28,11 @@ describe('AdminUsersController', () => {
     const result = await controller.listUsers(caller);
 
     expect(adminUsersService.listUsers).toHaveBeenCalledOnce();
-    expect(adminUsersService.listUsers).toHaveBeenCalledWith(caller, undefined);
+    expect(adminUsersService.listUsers).toHaveBeenCalledWith(
+      caller,
+      undefined,
+      { limit: undefined, cursor: undefined },
+    );
     expect(result).toBe(expected);
   });
 
@@ -38,7 +42,11 @@ describe('AdminUsersController', () => {
 
     await controller.listUsers(caller, 'tenant-root');
 
-    expect(adminUsersService.listUsers).toHaveBeenCalledWith(caller, 'tenant-root');
+    expect(adminUsersService.listUsers).toHaveBeenCalledWith(
+      caller,
+      'tenant-root',
+      { limit: undefined, cursor: undefined },
+    );
   });
 
   it('delegates getUser with the session caller (edit load)', async () => {
@@ -56,7 +64,7 @@ describe('AdminUsersController', () => {
 
     expect(adminUsersService.getUser).toHaveBeenCalledOnce();
     expect(adminUsersService.getUser).toHaveBeenCalledWith('u1', caller, 'tenant-1');
-    expect(result).toBe(row);
+    expect(result).toEqual({ data: row });
   });
 
   it('updates a client user by key (name + phone)', async () => {
@@ -85,7 +93,7 @@ describe('AdminUsersController', () => {
       name: 'Ana Updated',
       phone: '+54 9 11 2345678',
     }, caller, 'tenant-1');
-    expect(result).toBe(updated);
+    expect(result).toEqual({ data: updated });
   });
 
   it('maps PATCH :key to the same path as PUT :key (S1)', () => {
@@ -131,7 +139,7 @@ describe('AdminUsersController', () => {
       caller,
       'tenant-1',
     );
-    expect(result).toBe(updated);
+    expect(result).toEqual({ data: updated });
   });
 
   it('deletes a client user by key', async () => {

@@ -19,6 +19,7 @@ import { AdminExceptionFilter } from '../common/filters/admin-exception/admin-ex
 import { RolesGuard } from '../common/guards/roles/roles.guard.js';
 import { SessionAuthGuard } from '../common/guards/session-auth/session-auth.guard.js';
 import { RenewedTokenInterceptor } from '../common/interceptors/renewed-token/renewed-token.interceptor.js';
+import { envelopeItem } from '../common/envelope/envelope.js';
 import { CreateTenantDto, ListTenantsQuery, UpdateTenantDto } from './dto/tenant.dto.js';
 import { SuperTenantsService } from './super-tenants.service.js';
 
@@ -40,25 +41,25 @@ export class SuperTenantsController {
   }
 
   @Get(':key')
-  getTenant(@Param('key') key: string) {
-    return this.tenantsService.getTenant(key);
+  async getTenant(@Param('key') key: string) {
+    return envelopeItem(await this.tenantsService.getTenant(key));
   }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  createTenant(@Body() dto: CreateTenantDto) {
-    return this.tenantsService.createTenant(dto);
+  async createTenant(@Body() dto: CreateTenantDto) {
+    return envelopeItem(await this.tenantsService.createTenant(dto));
   }
 
   @Put(':key')
-  updateTenant(@Param('key') key: string, @Body() dto: UpdateTenantDto) {
-    return this.tenantsService.updateTenant(key, dto);
+  async updateTenant(@Param('key') key: string, @Body() dto: UpdateTenantDto) {
+    return envelopeItem(await this.tenantsService.updateTenant(key, dto));
   }
 
   /** Partial update (S1): same handler as PUT — merge semantics are the contract. */
   @Patch(':key')
-  patchTenant(@Param('key') key: string, @Body() dto: UpdateTenantDto) {
-    return this.tenantsService.updateTenant(key, dto);
+  async patchTenant(@Param('key') key: string, @Body() dto: UpdateTenantDto) {
+    return envelopeItem(await this.tenantsService.updateTenant(key, dto));
   }
 
   @Delete(':key')

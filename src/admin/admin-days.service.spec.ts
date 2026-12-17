@@ -168,7 +168,7 @@ describe('AdminDaysService.listDays & deleteDay', () => {
 
     const list = await service.listDays(sessionUser, 't_1');
 
-    expect(list.map((d) => d.day)).toEqual([1, 2, 3]);
+    expect(list.data.map((d) => d.day)).toEqual([1, 2, 3]);
   });
 
   it('deleteDay removes both config.dias.{day} and legacy subcollection doc', async () => {

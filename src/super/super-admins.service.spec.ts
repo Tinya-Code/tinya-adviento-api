@@ -120,7 +120,7 @@ describe('SuperAdminsService.createAdmin password handling', () => {
     const list = await service.listAdmins();
     const single = await service.getAdmin(UID);
 
-    expect(list[0]).not.toHaveProperty('temporaryPassword');
+    expect(list.data[0]).not.toHaveProperty('temporaryPassword');
     expect(single).not.toHaveProperty('temporaryPassword');
   });
 

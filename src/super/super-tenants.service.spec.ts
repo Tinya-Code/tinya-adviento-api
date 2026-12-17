@@ -55,50 +55,50 @@ describe('SuperTenantsService listTenants pagination & search (S1)', () => {
   it('returns all tenants without params', async () => {
     const service = createService(baseDocs);
     const page = await service.listTenants();
-    expect(page.items).toHaveLength(4);
-    expect(page.nextCursor).toBeUndefined();
-    expect(page.total).toBe(4);
+    expect(page.data).toHaveLength(4);
+    expect(page.meta.nextCursor).toBeNull();
+    expect(page.meta.total).toBe(4);
   });
 
   it('limits results to `limit` and sets nextCursor', async () => {
     const service = createService(baseDocs);
     const page = await service.listTenants({ limit: 2 });
-    expect(page.items).toHaveLength(2);
-    expect(page.items.map((i) => i.id)).toEqual(['t_1', 't_2']);
-    expect(page.nextCursor).toBe('t_2');
-    expect(page.total).toBe(4);
+    expect(page.data).toHaveLength(2);
+    expect(page.data.map((i) => i.id)).toEqual(['t_1', 't_2']);
+    expect(page.meta.nextCursor).toBe('t_2');
+    expect(page.meta.total).toBe(4);
   });
 
   it('continues after `cursor`', async () => {
     const service = createService(baseDocs);
     const page = await service.listTenants({ limit: 2, cursor: 't_2' });
-    expect(page.items).toHaveLength(2);
-    expect(page.items.map((i) => i.id)).toEqual(['t_3', 't_4']);
-    expect(page.nextCursor).toBeUndefined();
+    expect(page.data).toHaveLength(2);
+    expect(page.data.map((i) => i.id)).toEqual(['t_3', 't_4']);
+    expect(page.meta.nextCursor).toBeNull();
   });
 
   it('filters by search (case-insensitive, contains)', async () => {
     const service = createService(baseDocs);
     const page = await service.listTenants({ search: 'café' });
-    expect(page.items.map((i) => i.id)).toEqual(['t_1', 't_3']);
-    expect(page.total).toBe(2);
+    expect(page.data.map((i) => i.id)).toEqual(['t_1', 't_3']);
+    expect(page.meta.total).toBe(2);
   });
 
   it('combines search + limit + cursor', async () => {
     const service = createService(baseDocs);
     const page = await service.listTenants({ search: 'café', limit: 1 });
-    expect(page.items).toHaveLength(1);
-    expect(page.items[0].id).toBe('t_1');
-    expect(page.nextCursor).toBe('t_1');
-    expect(page.total).toBe(2);
+    expect(page.data).toHaveLength(1);
+    expect(page.data[0].id).toBe('t_1');
+    expect(page.meta.nextCursor).toBe('t_1');
+    expect(page.meta.total).toBe(2);
   });
 
   it('returns empty page when search matches nothing', async () => {
     const service = createService(baseDocs);
     const page = await service.listTenants({ search: 'xyz' });
-    expect(page.items).toEqual([]);
-    expect(page.nextCursor).toBeUndefined();
-    expect(page.total).toBe(0);
+    expect(page.data).toEqual([]);
+    expect(page.meta.nextCursor).toBeNull();
+    expect(page.meta.total).toBe(0);
   });
 });
 
@@ -126,7 +126,7 @@ describe('SuperTenantsService plan removal (S7)', () => {
     const list = await service.listTenants();
 
     expect(single).not.toHaveProperty('plan');
-    expect(list.items[0]).not.toHaveProperty('plan');
+    expect(list.data[0]).not.toHaveProperty('plan');
   });
 
   it('does not propagate plan through updates', async () => {

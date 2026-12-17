@@ -35,7 +35,7 @@ describe('AdminCouponsController', () => {
         CODE,
         TENANT_ID,
       );
-      expect(result).toBe(expected);
+      expect(result).toEqual({ data: expected });
     });
   });
 
@@ -56,7 +56,7 @@ describe('AdminCouponsController', () => {
         'redeemed',
         TENANT_ID,
       );
-      expect(result).toBe(expected);
+      expect(result).toEqual({ data: expected });
     });
 
     it('updates status to issued via adminCouponsService', async () => {
@@ -75,7 +75,7 @@ describe('AdminCouponsController', () => {
         'issued',
         TENANT_ID,
       );
-      expect(result).toBe(expected);
+      expect(result).toEqual({ data: expected });
     });
   });
 
@@ -114,7 +114,7 @@ describe('AdminCouponsController', () => {
         'redeemed',
         TENANT_ID,
       );
-      expect(result).toBe(expected);
+      expect(result).toEqual({ data: expected });
     });
   });
 });

@@ -19,6 +19,7 @@ import { RolesGuard } from '../common/guards/roles/roles.guard.js';
 import { SessionAuthGuard } from '../common/guards/session-auth/session-auth.guard.js';
 import { RenewedTokenInterceptor } from '../common/interceptors/renewed-token/renewed-token.interceptor.js';
 import type { SessionUser } from '../common/types/auth.types.js';
+import { envelopeItem } from '../common/envelope/envelope.js';
 import {
   AdminCampaignService,
   type UpdateCurrentCampaignBody,
@@ -33,20 +34,20 @@ export class AdminCampaignController {
   constructor(private readonly campaignService: AdminCampaignService) {}
 
   @Get()
-  getCurrent(
+  async getCurrent(
     @CurrentUser() user: SessionUser,
     @Query('tenantId') tenantId?: string,
   ) {
-    return this.campaignService.getCurrentCampaign(user, tenantId);
+    return envelopeItem(await this.campaignService.getCurrentCampaign(user, tenantId));
   }
 
   @Put()
-  updateCurrent(
+  async updateCurrent(
     @CurrentUser() user: SessionUser,
     @Body() body: UpdateCurrentCampaignBody,
     @Query('tenantId') tenantId?: string,
   ) {
-    return this.campaignService.updateCurrentCampaign(user, body, tenantId);
+    return envelopeItem(await this.campaignService.updateCurrentCampaign(user, body, tenantId));
   }
 
   /**
@@ -55,12 +56,12 @@ export class AdminCampaignController {
    * deprecated in docs/rest-contract.md.
    */
   @Patch()
-  patchCurrent(
+  async patchCurrent(
     @CurrentUser() user: SessionUser,
     @Body() body: UpdateCurrentCampaignBody,
     @Query('tenantId') tenantId?: string,
   ) {
-    return this.campaignService.updateCurrentCampaign(user, body, tenantId);
+    return envelopeItem(await this.campaignService.updateCurrentCampaign(user, body, tenantId));
   }
 
   @Post('apply-deadline')
