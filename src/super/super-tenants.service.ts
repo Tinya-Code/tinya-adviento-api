@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { buildDefaultCampaign } from '../campaigns/default-campaign.factory.js';
+import type { CampaignStatus } from '../common/types/campaign.types.js';
 import { AdminHttpException } from '../common/exceptions/admin-http.exception.js';
 import { nowIsoUtc } from '../common/utils/date.util.js';
 import { FirebaseService } from '../firebase/firebase.service.js';
@@ -25,6 +26,8 @@ export interface CreateTenantOptions {
   id?: string;
   /** Explicit slug for the default draft campaign. */
   campaignSlug?: string;
+  /** Initial status for the default campaign (defaults to 'draft'). */
+  campaignStatus?: CampaignStatus;
 }
 
 /** Query params accepted by `listTenants` (multitenant-scope S1). */
@@ -99,12 +102,12 @@ export class SuperTenantsService {
     };
     await docRef.set(record);
 
-    // Ensure every new tenant starts with a default draft campaign
+    // Ensure every new tenant starts with a default campaign
     const defaultCampaign = buildDefaultCampaign({
       tenantId: record.id,
       tenantName: record.name,
       slug: options?.campaignSlug,
-      status: 'draft',
+      status: options?.campaignStatus ?? 'draft',
     });
     await db
       .collection('campaigns')

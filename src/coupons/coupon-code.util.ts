@@ -40,7 +40,7 @@ export function benefitLabel(
   fallback?: string,
 ): string {
   if (discount && typeof discount.value === 'number') {
-    if (discount.type === 'percentage') {
+    if (discount.type === 'percent' || discount.type === 'percentage') {
       return `${discount.value}% de descuento`;
     }
     if (discount.type === 'fixed') {

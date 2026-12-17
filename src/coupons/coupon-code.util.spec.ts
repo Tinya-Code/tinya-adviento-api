@@ -22,6 +22,9 @@ describe('coupon-code.util', () => {
     expect(benefitLabel({ type: 'percentage', value: 20 }, 'ignored')).toBe(
       '20% de descuento',
     );
+    expect(benefitLabel({ type: 'percent', value: 15 }, 'ignored')).toBe(
+      '15% de descuento',
+    );
     expect(benefitLabel({ type: 'fixed', value: 15, currency: 'S/' })).toBe(
       'S/ 15 de descuento',
     );

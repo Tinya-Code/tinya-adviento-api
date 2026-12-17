@@ -6,9 +6,9 @@ import type { SuperTenantsService } from '../super/super-tenants.service.js';
 import { globalValidationPipe } from '../common/validation/global-validation.pipe.js';
 import { CreateSuperAdminDto } from '../super/dto/super-admin.dto.js';
 import { CreateTenantDto } from '../super/dto/tenant.dto.js';
-import { SeedService } from './seed.service.js';
+import { DEFAULT_SEED_ADMIN_EMAIL, SeedService } from './seed.service.js';
 
-const ADMIN_EMAIL = 'alejandroleonpedro7@gmail.com';
+const ADMIN_EMAIL = DEFAULT_SEED_ADMIN_EMAIL;
 
 /**
  * The Firestore mock throws a sentinel on first touch so a test can tell
@@ -134,7 +134,48 @@ describe('SeedService.runSeed password gates', () => {
     await expect(service.runSeed()).rejects.toThrow('firestore-touched');
     expect(collection).toHaveBeenCalledWith('tenants');
   });
+
+  it('rejects passwords shorter than 6 characters before touching Firestore', async () => {
+    const { service, collection } = createSeed('Clave-seed-1!', '1234');
+
+    await expect(service.runSeed()).rejects.toThrow(
+      /SEED_ADMIN_PASSWORD must be at least 6 characters/,
+    );
+    expect(collection).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid SEED_CAMPAIGN_STATUS before touching Firestore', async () => {
+    const { service, collection } = createSeedWithEnv({
+      SEED_SUPERADMIN_PASSWORD: 'Clave-seed-1!',
+      SEED_ADMIN_PASSWORD: 'Clave-seed-2!',
+      SEED_CAMPAIGN_STATUS: 'bogus',
+    });
+
+    await expect(service.runSeed()).rejects.toThrow(/SEED_CAMPAIGN_STATUS/);
+    expect(collection).not.toHaveBeenCalled();
+  });
 });
+
+function createSeedWithEnv(env: Record<string, string | undefined>) {
+  const collection = vi.fn(() => {
+    throw new Error('firestore-touched');
+  });
+  const firebaseService = {
+    firestore: { collection },
+  } as unknown as FirebaseService;
+  const configService = {
+    get: vi.fn((key: string) => env[key]),
+  } as unknown as ConfigService;
+  return {
+    service: new SeedService(
+      firebaseService,
+      configService,
+      { ensureAdmin: vi.fn() } as unknown as AdminProvisioningService,
+      { createTenant: vi.fn() } as unknown as SuperTenantsService,
+    ),
+    collection,
+  };
+}
 
 describe('SeedService.runSeed admin provisioning', () => {
   it('provisions the superadmin and the seeded admin through the shared service', async () => {
@@ -187,7 +228,7 @@ describe('SeedService.runSeed admin provisioning', () => {
  * the same service `POST /super/tenants` uses, so both paths leave Firestore
  * in the same shape (a `draft` campaign, no hand-written `days` subcollection).
  */
-function createSeedWithMissingTenant() {
+function createSeedWithMissingTenant(extraEnv: Record<string, string> = {}) {
   const ensureAdmin = vi.fn(async (input: { role: string; email: string }) => ({
     uid: `uid-${input.role}`,
     createdAuthUser: true,
@@ -221,7 +262,7 @@ function createSeedWithMissingTenant() {
     get: vi.fn((key: string) => {
       if (key === 'SEED_SUPERADMIN_PASSWORD') return 'Clave-seed-1!';
       if (key === 'SEED_ADMIN_PASSWORD') return 'Clave-seed-2!';
-      return undefined;
+      return extraEnv[key];
     }),
   } as unknown as ConfigService;
 
@@ -266,6 +307,19 @@ describe('SeedService.runSeed tenant creation', () => {
 
     expect(ensureAdmin).toHaveBeenCalledTimes(2);
     expect(createTenant).not.toHaveBeenCalled();
+  });
+
+  it('forwards SEED_CAMPAIGN_STATUS=live when creating the missing tenant', async () => {
+    const { service, createTenant } = createSeedWithMissingTenant({
+      SEED_CAMPAIGN_STATUS: 'live',
+    });
+
+    await service.runSeed();
+
+    expect(createTenant).toHaveBeenCalledWith(
+      { name: 'Adviento', status: 'active' },
+      { id: 't_aviento', campaignSlug: 'aviento', campaignStatus: 'live' },
+    );
   });
 });
 

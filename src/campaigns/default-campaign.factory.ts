@@ -102,8 +102,10 @@ export function buildDefaultCampaign(
     '10': {
       day: 10,
       tipo: 'enlace',
+      titulo: 'Galería de trabajos',
       url: 'https://picsum.photos/seed/salon/600/400',
       texto: 'Foto de ejemplo: coloca tus trabajos o productos.',
+      boton: 'Ver galería',
     },
     '11': {
       day: 11,
@@ -135,6 +137,7 @@ export function buildDefaultCampaign(
       },
       tema: 'clasico',
       calendario: {
+        preset: '12-navidad',
         totalDias: 12,
         fechaInicio: '2026-12-13',
         unlockMode: 'fecha',

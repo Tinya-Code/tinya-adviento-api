@@ -12,6 +12,7 @@ describe('default-campaign.factory', () => {
     expect(campaign.tenantId).toBe('t_1234');
     expect(campaign.slug).toBe('cafe-sol-1234');
     expect(campaign.config.calendario).toEqual({
+      preset: '12-navidad',
       totalDias: 12,
       fechaInicio: '2026-12-13',
       unlockMode: 'fecha',
@@ -61,7 +62,7 @@ describe('default-campaign.factory', () => {
 
   // adviento-config-cleanup S6: los tipos y la forma del template; el
   // contenido en sí es temática de salón de belleza (ver test siguiente).
-  it('marks day 6, 9 and 10 as enlace; day 10 has no titulo; day 1 discount is percent', () => {
+  it('marks day 6, 9 and 10 as enlace; day 10 has titulo and boton; day 1 discount is percent', () => {
     const campaign = buildDefaultCampaign({
       tenantId: 't_1234',
       tenantName: 'Café Sol',
@@ -69,7 +70,8 @@ describe('default-campaign.factory', () => {
     expect(campaign.config.dias['6']?.tipo).toBe('enlace');
     expect(campaign.config.dias['9']?.tipo).toBe('enlace');
     expect(campaign.config.dias['10']?.tipo).toBe('enlace');
-    expect('titulo' in (campaign.config.dias['10'] ?? {})).toBe(false);
+    expect(campaign.config.dias['10']?.titulo).toBe('Galería de trabajos');
+    expect(campaign.config.dias['10']?.boton).toBe('Ver galería');
     expect(campaign.config.dias['1']?.discount?.type).toBe('percent');
   });
 

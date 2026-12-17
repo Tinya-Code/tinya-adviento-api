@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { AdminProvisioningService } from '../auth/admin-provisioning.service.js';
 import type { ProvisionAdminInput } from '../auth/admin-provisioning.service.js';
 import { globalValidationPipe } from '../common/validation/global-validation.pipe.js';
+import type { CampaignStatus } from '../common/types/campaign.types.js';
 import { FirebaseService } from '../firebase/firebase.service.js';
 import { SuperTenantsService } from '../super/super-tenants.service.js';
 import { CreateSuperAdminDto } from '../super/dto/super-admin.dto.js';
@@ -12,7 +13,7 @@ import { CreateTenantDto } from '../super/dto/tenant.dto.js';
  * Admin seeded alongside the superadmin so a real admin login can be exercised
  * end to end. Override with `SEED_ADMIN_EMAIL`.
  */
-export const DEFAULT_SEED_ADMIN_EMAIL = 'alejandroleonpedro7@gmail.com';
+export const DEFAULT_SEED_ADMIN_EMAIL = 'admin@adviento.local';
 
 export interface SeedResult {
   tenantId: string;
@@ -90,6 +91,11 @@ export class SeedService implements OnModuleInit {
         'SEED_SUPERADMIN_PASSWORD is not set: refusing to seed the superadmin with a default password. Set the variable before running the seed.',
       );
     }
+    if (password.length < 6) {
+      throw new Error(
+        'SEED_SUPERADMIN_PASSWORD must be at least 6 characters (Firebase Auth minimum).',
+      );
+    }
     const name =
       this.configService.get<string>('SEED_SUPERADMIN_NAME') ?? 'Super Admin';
 
@@ -104,14 +110,36 @@ export class SeedService implements OnModuleInit {
         'SEED_ADMIN_PASSWORD is not set: refusing to seed the admin with a default password. Set the variable before running the seed.',
       );
     }
+    if (adminPassword.length < 6) {
+      throw new Error(
+        'SEED_ADMIN_PASSWORD must be at least 6 characters (Firebase Auth minimum).',
+      );
+    }
     const adminName =
       this.configService.get<string>('SEED_ADMIN_NAME') ?? 'Admin';
+
+    const rawCampaignStatus = this.configService
+      .get<string>('SEED_CAMPAIGN_STATUS')
+      ?.trim();
+    if (
+      rawCampaignStatus &&
+      rawCampaignStatus !== 'draft' &&
+      rawCampaignStatus !== 'live' &&
+      rawCampaignStatus !== 'paused'
+    ) {
+      throw new Error(
+        `Invalid SEED_CAMPAIGN_STATUS="${rawCampaignStatus}": expected draft, live, or paused.`,
+      );
+    }
+    const campaignStatus = rawCampaignStatus
+      ? (rawCampaignStatus as CampaignStatus)
+      : undefined;
 
     const db = this.firebaseService.firestore;
 
     // 1. Ensure the default tenant exists. Creation goes through the same
     //    service `POST /super/tenants` uses, so the seed and the API leave
-    //    Firestore in the same shape: a `draft` campaign carrying the 12-day
+    //    Firestore in the same shape: a campaign carrying the 12-day
     //    template in `config.dias`, with no hand-written `days` subcollection
     //    (the days endpoints fall back to `config.dias` when it is empty).
     const tenantSnap = await db.collection('tenants').doc(tenantId).get();
@@ -123,6 +151,7 @@ export class SeedService implements OnModuleInit {
       await this.tenantsService.createTenant(tenantDto, {
         id: tenantId,
         campaignSlug,
+        ...(campaignStatus ? { campaignStatus } : {}),
       });
     }
 
