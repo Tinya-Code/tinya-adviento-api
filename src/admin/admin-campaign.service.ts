@@ -49,6 +49,7 @@ export class AdminCampaignService {
           preset: inferCalendarPreset(sanitized.calendario),
         },
         status: campaign.status ?? 'draft',
+        slug: campaign.slug,
       },
     };
   }
@@ -68,7 +69,7 @@ export class AdminCampaignService {
     const rawCandidate = (body.config ?? body) as Record<string, unknown>;
     this.assertNoForbiddenFields(rawCandidate);
 
-    const { status: bodyConfigStatus, ...candidateConfig } = rawCandidate;
+    const { status: bodyConfigStatus, slug: _ignoredSlug, ...candidateConfig } = rawCandidate;
     const rawStatus = body.status ?? bodyConfigStatus;
     if (
       rawStatus !== undefined &&
@@ -145,6 +146,7 @@ export class AdminCampaignService {
           preset: inferCalendarPreset(nextConfig.calendario),
         },
         status: nextStatus,
+        slug: campaign.slug,
       },
     };
 

@@ -218,3 +218,35 @@ describe('AdminCampaignService.updateCurrentCampaign · strips UI-owned groups (
     );
   });
 });
+
+describe('AdminCampaignService campaign slug exposure (multi-tenant-links S4)', () => {
+  it('injects campaign.slug into config on GET and strips incoming slug on PUT', async () => {
+    const campaignUpdate = vi.fn(async () => undefined);
+    const firebase = {
+      firestore: {
+        collection: vi.fn(() => ({
+          doc: vi.fn(() => ({ update: campaignUpdate })),
+        })),
+      },
+    } as unknown as FirebaseService;
+    const campaignDoc: CampaignDocument = {
+      id: 'c1',
+      slug: 'cafe-sol',
+      tenantId: 't1',
+      status: 'live',
+      config: { negocio: { nombre: 'Café Sol' } },
+    };
+    vi.mocked(resolveTenantCampaign).mockResolvedValue(campaignDoc);
+    const service = new AdminCampaignService(firebase);
+
+    const fetched = await service.getCurrentCampaign(sessionUser);
+    expect(fetched.config['slug']).toBe('cafe-sol');
+
+    const updated = await service.updateCurrentCampaign(sessionUser, {
+      config: { slug: 'tampered', tema: 'polar' },
+    });
+    expect(updated.config['slug']).toBe('cafe-sol');
+    const savedConfig = campaignUpdate.mock.calls[0][0].config as Record<string, unknown>;
+    expect('slug' in savedConfig).toBe(false);
+  });
+});
