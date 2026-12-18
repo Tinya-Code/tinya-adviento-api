@@ -35,16 +35,51 @@ describe('AdminCampaignController', () => {
     expect(patchPath).toBe(putPath);
   });
 
-  it('PATCH delegates to updateCurrentCampaign like PUT', async () => {
+  it('GET returns flat campaign config inside standard data envelope', async () => {
+    const { controller, campaignService } = createController();
+    const expected = {
+      id: 'c1',
+      slug: 'aviento',
+      status: 'live',
+      config: { negocio: { nombre: 'Kiosco' }, status: 'live', slug: 'aviento' },
+    };
+    campaignService.getCurrentCampaign.mockResolvedValue(expected);
+
+    const result = await controller.getCurrent(user, 't1');
+
+    expect(campaignService.getCurrentCampaign).toHaveBeenCalledWith(user, 't1');
+    expect(result).toEqual({
+      data: {
+        id: 'c1',
+        negocio: { nombre: 'Kiosco' },
+        status: 'live',
+        slug: 'aviento',
+      },
+    });
+  });
+
+  it('PATCH delegates to updateCurrentCampaign like PUT and returns flat data envelope', async () => {
     const { controller, campaignService } = createController();
     const body = { negocio: { nombre: 'Kiosco' } };
-    const expected = { id: 'c1', config: body };
+    const expected = {
+      id: 'c1',
+      slug: 'aviento',
+      status: 'live',
+      config: { ...body, status: 'live', slug: 'aviento' },
+    };
     campaignService.updateCurrentCampaign.mockResolvedValue(expected);
 
     const result = await controller.patchCurrent(user, body, 't1');
 
     expect(campaignService.updateCurrentCampaign).toHaveBeenCalledOnce();
     expect(campaignService.updateCurrentCampaign).toHaveBeenCalledWith(user, body, 't1');
-    expect(result).toEqual({ data: expected });
+    expect(result).toEqual({
+      data: {
+        id: 'c1',
+        ...body,
+        status: 'live',
+        slug: 'aviento',
+      },
+    });
   });
 });

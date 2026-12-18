@@ -19,6 +19,7 @@ import { RolesGuard } from '../common/guards/roles/roles.guard.js';
 import { SessionAuthGuard } from '../common/guards/session-auth/session-auth.guard.js';
 import { RenewedTokenInterceptor } from '../common/interceptors/renewed-token/renewed-token.interceptor.js';
 import type { SessionUser } from '../common/types/auth.types.js';
+import type { CampaignDocument } from '../common/types/campaign.types.js';
 import { envelopeItem } from '../common/envelope/envelope.js';
 import {
   AdminCampaignService,
@@ -33,12 +34,25 @@ import {
 export class AdminCampaignController {
   constructor(private readonly campaignService: AdminCampaignService) {}
 
+  private toAdminPayload(campaign: CampaignDocument) {
+    return {
+      id: campaign.id,
+      ...(campaign.config ?? {}),
+      status: campaign.status ?? 'draft',
+      slug: campaign.slug,
+    };
+  }
+
   @Get()
   async getCurrent(
     @CurrentUser() user: SessionUser,
     @Query('tenantId') tenantId?: string,
   ) {
-    return envelopeItem(await this.campaignService.getCurrentCampaign(user, tenantId));
+    return envelopeItem(
+      this.toAdminPayload(
+        await this.campaignService.getCurrentCampaign(user, tenantId),
+      ),
+    );
   }
 
   @Put()
@@ -47,7 +61,11 @@ export class AdminCampaignController {
     @Body() body: UpdateCurrentCampaignBody,
     @Query('tenantId') tenantId?: string,
   ) {
-    return envelopeItem(await this.campaignService.updateCurrentCampaign(user, body, tenantId));
+    return envelopeItem(
+      this.toAdminPayload(
+        await this.campaignService.updateCurrentCampaign(user, body, tenantId),
+      ),
+    );
   }
 
   /**
@@ -61,7 +79,11 @@ export class AdminCampaignController {
     @Body() body: UpdateCurrentCampaignBody,
     @Query('tenantId') tenantId?: string,
   ) {
-    return envelopeItem(await this.campaignService.updateCurrentCampaign(user, body, tenantId));
+    return envelopeItem(
+      this.toAdminPayload(
+        await this.campaignService.updateCurrentCampaign(user, body, tenantId),
+      ),
+    );
   }
 
   @Post('apply-deadline')
